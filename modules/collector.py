@@ -913,6 +913,8 @@ class DataCollector:
             for vals in self._PEER_MAP.values():
                 candidates.update(vals)
             candidates.update(t.upper() for t in self.tickers)
+            # Primary is not a VN ticker here, so VN symbols can never be its peers.
+            candidates -= self._VN_TICKERS
             candidates.discard(primary)
 
             scored = []
