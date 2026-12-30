@@ -376,6 +376,7 @@ class DataCollector:
         "capital_expenditure", "interest_expense", "tax_rate", "receivables", "inventory", "payble",
         "current_assets", "current_liabilities", "COGS", "roe", "roa", "pe", "pb",
         "shares_outstanding", "bvps", "dividend", "market_cap", "risk_free_rate", "market_risk_premium",
+        "industry", "price_currency", "statement_currency",
     ]
     _SCHEMA_MACRO = [
         "date", "imf_global_growth", "fed_funds_rate", "oil_price", "us_gdp_growth", "us_interest_rate",
@@ -1210,6 +1211,13 @@ class DataCollector:
             else:
                 df["market_risk_premium"] = df["market_risk_premium"].fillna(0.055)
             
+            for column, key in (
+                ("industry", "industry"),
+                ("price_currency", "currency"),
+                ("statement_currency", "financialCurrency"),
+            ):
+                df[column] = info.get(key)
+
             df = self._normalize_fundamental_schema(df)
             df = self._validate_df(df, f"{ticker}_fundamental")
             result[ticker] = df

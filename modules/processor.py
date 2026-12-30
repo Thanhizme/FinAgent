@@ -31,7 +31,7 @@ FUNDAMENTAL_EXPORT_COLUMNS = [
     "interest_coverage", "fcff", "fcfe", "latest_event_type", "latest_sentiment",
     "news_article_count", "pe_1y_avg", "pe_5y_avg", "pb_1y_avg", "pb_5y_avg",
     "pe_industry", "pb_industry", "dcf_intrinsic_price", "dcf_upside", "dcf_invalid_reason",
-    "dcf_is_valid",
+    "dcf_is_valid", "industry", "price_currency", "statement_currency",
 ]
 
 PRICE_EXPORT_COLUMNS = [
@@ -100,7 +100,10 @@ class DataProcessor:
                 self.df[c] = self.df[c].apply(parse_currency)
             self.df[c] = pd.to_numeric(self.df[c], errors='coerce').astype('float64')
 
-        _TEXT_COLS = {'ticker', 'headline', 'summary', 'source', 'sentiment', 'event_type'}
+        _TEXT_COLS = {
+            'ticker', 'headline', 'summary', 'source', 'sentiment', 'event_type',
+            'industry', 'price_currency', 'statement_currency',
+        }
         ohlcv_set = set(ohlcv_cols)
         for c in self.df.columns:
             if c == 'date' or c in _TEXT_COLS or c in ohlcv_set:
@@ -969,6 +972,13 @@ class DataProcessor:
             np.nan,
         )
 
+        # An ADR's statements can be in another currency than its quoted price.
+        currency_mismatch = pd.Series(False, index=self.df.index)
+        if {'price_currency', 'statement_currency'}.issubset(self.df.columns):
+            pair = self.df[['price_currency', 'statement_currency']]
+            currency_mismatch = pair.notna().all(axis=1) & (pair['price_currency'] != pair['statement_currency'])
+            self.df.loc[currency_mismatch, 'dcf_intrinsic_price'] = np.nan
+
         ref_price = current_price if (current_price is not None and current_price > 0) else None
         if ref_price is not None:
             self.df['dcf_upside'] = np.where(
@@ -982,6 +992,7 @@ class DataProcessor:
         # Quality flags: keep computed values visible while surfacing why a row may be unreliable.
         invalid_reasons = np.select(
             [
+                currency_mismatch,
                 ~has_fcfe_history,
                 ~has_shares,
                 ~np.isfinite(self.df['dcf_intrinsic_price']),
@@ -989,6 +1000,7 @@ class DataProcessor:
                 self.df['dcf_intrinsic_price'] <= 0,
             ],
             [
+                "statement_currency_differs_from_price",
                 "insufficient_fcfe_history",
                 "missing_or_nonpositive_shares_outstanding",
                 "intrinsic_price_not_finite",
