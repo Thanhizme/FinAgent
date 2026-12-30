@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard import data, theme
+from dashboard import data, theme, universe
 
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
 
@@ -44,6 +44,28 @@ def kept(key: str, default, options=None) -> dict:
     if options is not None and st.session_state[key] not in options:
         st.session_state[key] = default
     return {"key": key, "on_change": save, "args": (key,)}
+
+
+def linked_tickers(name: str) -> list[str]:
+    """Tickers asked for in the page address, such as ``?ticker=FPT``, once per address.
+
+    Later choices on the page win until a different address is opened.
+    """
+    asked = st.query_params.get(name)
+    if not asked or asked == st.session_state.get(f"_link_{name}"):
+        return []
+    st.session_state[f"_link_{name}"] = asked
+    return universe.parse_tickers(asked)[0]
+
+
+def share_link(name: str, tickers: list[str]) -> None:
+    """Keep the page address in step with the page, so that it can be copied and sent."""
+    value = ",".join(tickers)
+    st.session_state[f"_link_{name}"] = value
+    if value:
+        st.query_params[name] = value
+    else:
+        st.query_params.pop(name, None)
 
 
 def metric_row(items: list[tuple]) -> None:

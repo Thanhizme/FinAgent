@@ -18,12 +18,19 @@ RANGES = ["1M", "3M", "6M", "YTD", "1Y", "All"]
 
 def render() -> None:
     header = st.container()
+    asked = ui.linked_tickers("ticker")[:1]
+    if asked and asked[0] in data.loaded_tickers():
+        st.session_state["active_ticker"] = asked[0]
+        ui.save("active_ticker")
+    elif asked:
+        st.warning(f"{asked[0]} from the link is not loaded here, so another stock is shown.")
     ticker = ui.ticker_picker()
     if ticker is None:
         with header:
             ui.page_header("Stock", "Price action, risk and fundamentals for one company")
         ui.empty_workspace()
         return
+    ui.share_link("ticker", [ticker])
 
     market = universe.market_of(ticker)
     symbol = universe.currency_symbol(market)

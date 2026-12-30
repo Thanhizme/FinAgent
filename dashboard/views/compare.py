@@ -23,7 +23,9 @@ ROLLING = {
 def render() -> None:
     ui.page_header("Compare", f"Put 2 to {theme.MAX_SERIES} stocks from one market side by side")
     ui.load_result()
+    _open_link()
     market, tickers = _selection()
+    ui.share_link("tickers", tickers)
     if len(tickers) < 2:
         st.info("Choose at least two tickers to compare.")
         return
@@ -90,6 +92,24 @@ def render() -> None:
         _valuation(tickers, snapshots, full, colors, universe.currency_symbol(market))
     with diversification:
         _diversification(closes, colors, rf)
+
+
+def _open_link() -> None:
+    """Select the tickers named in the address, for example ``?tickers=AAPL,MSFT``."""
+    asked = ui.linked_tickers("tickers")
+    if not asked:
+        return
+    market = universe.market_of(asked[0])
+    known = {*universe.tickers_in(market), *data.loaded_tickers(market)}
+    chosen = [t for t in asked if t in known][: theme.MAX_SERIES]
+    left_out = [t for t in asked if t not in chosen]
+    if left_out:
+        st.warning(f"Left out of the link: {', '.join(left_out)}. A comparison takes up to {theme.MAX_SERIES} "
+                   "known stocks from one market.")
+    if chosen:
+        for key, value in (("compare_market", market), (f"compare_tickers_{market}", chosen)):
+            st.session_state[key] = value
+            ui.save(key)
 
 
 def _selection() -> tuple[str, list[str]]:
