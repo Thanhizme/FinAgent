@@ -240,10 +240,13 @@ def _sector_valuation(ticker: str, snapshot: dict[str, float]) -> None:
         if t in loaded and data.fundamentals(t) is not None
     }
     if not peers:
-        known = universe.sector_peers(ticker)
-        ui.chart_card("Valuation against sector peers", None, key="fund_sector",
-                      empty=f"Load other {sector} tickers on the Data page to compare valuations." if known else
-                      f"{ticker} is not in the built-in sector list. Use Compare to pick its peers yourself.")
+        if not universe.sector_peers(ticker):
+            empty = f"{ticker} is not in the built-in sector list. Use Compare to pick its peers yourself."
+        elif data.is_demo():
+            empty = f"The demo has no other {sector} stock to compare with."
+        else:
+            empty = f"Load other {sector} tickers on the Data page to compare valuations."
+        ui.chart_card("Valuation against sector peers", None, key="fund_sector", empty=empty)
         return
     tickers = [ticker, *list(peers)[: theme.MAX_SERIES - 1]]
     snapshots = {ticker: snapshot, **peers}
