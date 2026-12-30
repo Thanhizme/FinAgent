@@ -270,7 +270,7 @@ def build_processors(raw_data: dict) -> dict:
         p.process_news()
         processed["news"] = p.df
         DataProcessor(
-            df=add_to_stored(p.df, "news_processed.csv", ["date", "ticker"]), ticker="news",
+            df=add_to_stored(p.df, "news_processed.csv", ["date", "ticker", "headline"]), ticker="news",
         )._save_csv(filename="news_processed.csv")
     elif news_df is not None:
         # A failed or empty request must not erase the headlines collected earlier.
