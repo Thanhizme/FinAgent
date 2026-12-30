@@ -120,8 +120,8 @@ def run_and_report(tickers: list[str], start: date, end: date) -> None:
         st.session_state["pipeline_ok"] = ok
         if not ok:
             if len(missing) == len(tickers):
-                status.update(label=f"No price data found for {', '.join(missing)}", state="error")
-                stage.markdown("Check the spelling. US symbols follow Yahoo Finance.")
+                status.update(label=f"No usable price data for {', '.join(missing)}", state="error")
+                stage.markdown("Check the symbol, which follows Yahoo Finance, or pick a range of at least six weeks.")
                 return
             status.update(label="The pipeline stopped before finishing", state="error")
             stage.markdown("Open **Data** to read the log, then try again.")
@@ -138,7 +138,7 @@ def load_result() -> None:
     if loaded:
         st.success(f"Loaded {', '.join(loaded)}.", icon=":material/check_circle:")
     if missing:
-        st.warning(f"No price data found for {', '.join(missing)}. Check the spelling.")
+        st.warning(f"No usable price data for {', '.join(missing)}. Check the symbol or pick a longer range.")
 
 
 def default_window() -> tuple[date, date]:
