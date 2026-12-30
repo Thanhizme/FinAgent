@@ -1269,7 +1269,7 @@ class DataCollector:
                     return float(v) if pd.notna(v) else None
                 return None
             
-            rev = _v(_row(income, "Total Revenue"))
+            rev = _v(_row(income, "Total Revenue", "Operating Revenue"))
             net_inc = _v(_row(income, "Net Income"))
             assets = _v(_row(balance, "Total Assets"))
             equity = _v(_row(balance, "Stockholders Equity", "Common Stock Equity"))
@@ -1755,7 +1755,7 @@ class DataCollector:
                         return None
                     
                     net_inc = _v(inc, "Net Income")
-                    rev = _v(inc, "Total Revenue")
+                    rev = _v(inc, "Total Revenue", "Operating Revenue")
                     eq = _v(bal, "Stockholders Equity", "Common Stock Equity")
                     shares = _v(bal, "Ordinary Shares Number", "Share Issued")
                         
