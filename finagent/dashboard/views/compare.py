@@ -50,7 +50,7 @@ def render() -> None:
         note.warning(f"No data yet for {', '.join(missing)}. Loading refreshes the whole selection so every "
                      "ticker covers the same dates.")
         if action.button("Load data", type="primary", width="stretch", key="compare_load"):
-            ui.run_and_report(tickers, *ui.default_window())
+            ui.run_and_report([tickers], *ui.default_window())
         tickers = [t for t in tickers if t not in missing]
         if len(tickers) < 2:
             return
@@ -89,6 +89,7 @@ def render() -> None:
 
     colors = theme.series_colors(tickers)
     snapshots = {t: data.snapshot(t) for t in tickers}
+    _summary(tickers, closes, snapshots, rf)
     performance, risk, fundamentals, valuation, diversification = st.tabs(
         ["Performance", "Risk", "Fundamentals", "Valuation", "Diversification"]
     )
@@ -102,6 +103,24 @@ def render() -> None:
         _valuation(tickers, snapshots, full, colors, universe.currency_symbol(market))
     with diversification:
         _diversification(closes, colors, rf)
+
+
+def _summary(tickers: list[str], closes: pd.DataFrame, snapshots: dict[str, dict], rf: float) -> None:
+    """Which stock leads on the questions people compare stocks for."""
+    metrics = {t: analytics.performance_metrics(closes[t], rf) for t in tickers}
+    items = []
+    for label, source, key, show, best in (
+        ("Highest return", metrics, "total_return", f.signed_percent, max),
+        ("Calmest", metrics, "volatility", lambda v: f"{f.percent(v)} volatility", min),
+        ("Best for its risk", metrics, "sharpe", lambda v: f"Sharpe {f.number(v)}", max),
+        ("Smallest fall", metrics, "max_drawdown", f.percent, max),
+        ("Lowest P/E", snapshots, "pe", f.multiple, min),
+        ("Fastest growing", snapshots, "revenue_growth", lambda v: f"{f.signed_percent(v)} revenue", max),
+    ):
+        known = {t: source[t][key] for t in tickers if pd.notna(source[t][key])}
+        winner = best(known, key=known.get) if len(known) > 1 else None
+        items.append((label, winner or f.MISSING, show(known[winner]) if winner else "not enough data"))
+    ui.stat_strip(items)
 
 
 def _open_link() -> None:
@@ -126,9 +145,9 @@ def _selection() -> tuple[str, list[str]]:
     loaded = {m: data.loaded_tickers(m) for m in universe.SECTORS}
     first_market = "US" if loaded["US"] or not loaded["VN"] else "VN"
     ui.remember("compare_market", first_market)
-    left, right = st.columns([1, 5])
-    market = left.selectbox("Market", list(universe.SECTORS), key="compare_market",
-                            on_change=ui.save, args=("compare_market",))
+    left, right = st.columns([1, 4])
+    market = left.selectbox("Market", list(universe.SECTORS), key="compare_market", on_change=ui.save,
+                            args=("compare_market",), format_func=universe.MARKET_NAMES.get)
     key = f"compare_tickers_{market}"
     if key not in st.session_state and f"_saved_{key}" not in st.session_state:
         # Open with the stocks that have the fewest gaps in their statements.
@@ -142,7 +161,8 @@ def _selection() -> tuple[str, list[str]]:
         format_func=lambda t: t if data.is_demo() or t in loaded[market] else f"{t} (not loaded)",
     )
     if selected:
-        peers = [t for t in universe.sector_peers(selected[0]) if t not in selected]
+        peers = [t for t in universe.sector_peers(selected[0])
+                 if t not in selected and (universe.is_listed(t) or not data.is_demo())]
         room = theme.MAX_SERIES - len(selected)
         if peers and room > 0:
             def add(ticker: str) -> None:
@@ -177,11 +197,11 @@ def _performance(tickers, closes, full, benchmark, name, colors) -> None:
         caption="Every line starts at 0% on the first shared session of the period.",
         table=lines.iloc[::-1].map(lambda v: f"{v:+.2%}"),
     )
-    left, right = st.columns([1, 1.35])
+    left, right = st.columns([1.1, 1.75])
     trailing = pd.DataFrame({t: analytics.trailing_returns(full[t]) for t in tickers}).T
     with left:
         ui.chart_card("Trailing returns", risk_charts.returns_heatmap(trailing), key="compare_trailing", wide=True,
-                      caption="Up to the last shared session. Blank means not enough history.",
+                      caption="Up to the last shared session.",
                       table=trailing.map(lambda v: f.signed_percent(v, 2)))
     monthly = pd.DataFrame({t: analytics.monthly_returns(full[t]) for t in tickers}).tail(12).T
     monthly.columns = [d.strftime("%b %y") for d in monthly.columns]
