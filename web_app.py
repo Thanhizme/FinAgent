@@ -29,9 +29,13 @@ if not data.is_demo():
 
 st.logo(str(theme.LOGO), size="large")
 st.session_state["stock_page"] = PAGES["Markets"][1]
+st.session_state["data_page"] = PAGES["Workspace"][1]
 page = st.navigation(PAGES)
-st.sidebar.caption("Built by Phạm Quang Tiến Thành · [Code on GitHub](https://github.com/Thanhizme/FinAgent)")
+with st.sidebar:
+    ui.stock_search()
 ui.as_of_picker()
+st.sidebar.html("<div class='fa-foot'>Built by Phạm Quang Tiến Thành<br>"
+                "<a href='https://github.com/Thanhizme/FinAgent'>Code on GitHub</a></div>")
 ui.sample_notice()
 ui.as_of_notice()
 page.run()

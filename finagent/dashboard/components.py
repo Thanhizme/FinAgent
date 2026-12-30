@@ -12,13 +12,59 @@ import streamlit as st
 from finagent.analysis import analytics, point_in_time
 from finagent.dashboard import data, theme, universe
 
+STALE_AFTER = 7  # Days. A long weekend with holidays stays below it.
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
 
 
 def page_header(title: str, subtitle: str, tags: list[str] | None = None) -> None:
-    st.title(title, anchor=False)
+    """Title and subtitle, with the age of the data on the right."""
     chips = "".join(f"<span class='fa-tag'>{html.escape(t)}</span>" for t in tags or [])
-    st.markdown(f"<p class='fa-sub'>{chips}{html.escape(subtitle)}</p>", unsafe_allow_html=True)
+    st.html(f"<div class='fa-head'><div><h1>{html.escape(title)}</h1>"
+            f"<p class='fa-sub'>{chips}{html.escape(subtitle)}</p></div>{_freshness()}</div>")
+
+
+def _freshness() -> str:
+    """Which day the page shows, in amber when the user's own data has fallen behind."""
+    if day := data.as_of():
+        return f"<span class='fa-status past'>As of {day:%d %b %Y}</span>"
+    last = data.last_session()
+    if last is None:
+        return ""
+    age = (date.today() - last).days
+    if data.using_sample():
+        return f"<span class='fa-status past'>Sample data to {last:%d %b %Y}</span>"
+    old = age > STALE_AFTER
+    note = f" · {age} days old" if old else ""
+    return f"<span class='fa-status{' old' if old else ''}'>Data to {last:%d %b %Y}{note}</span>"
+
+
+def card_title(title: str, label: str, options: list[str], key: str, default: str) -> str:
+    """Heading of a card with a row of choices on its right. Returns the choice."""
+    with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+        st.markdown(f"**{title}**", width="content")
+        return st.segmented_control(label, options, required=True, label_visibility="collapsed", width="content",
+                                    **kept(key, default))
+
+
+def stat_strip(items: list[tuple]) -> None:
+    """Compact row of figures from ``(label, value, note, change)`` tuples.
+
+    ``change`` colours the note by its sign and may be left out.
+    """
+    cells = []
+    for item in items:
+        label, value, note, change = (*item, None, None)[:4]
+        small = f"<small class='{direction(change)}'>{html.escape(str(note))}</small>" if note else ""
+        cells.append(f"<div class='fa-cell'><span title='{html.escape(label, quote=True)}'>{html.escape(label)}</span>"
+                     f"<b class='fa-num{' long' if len(str(value)) > 14 else ''}'>{html.escape(str(value))}</b>{small}</div>")
+    st.html(f"<div class='fa-strip'>{''.join(cells)}</div>")
+
+
+def direction(change: float | None) -> str:
+    """CSS class for a change: up, down or neither."""
+    if change is None or pd.isna(change) or abs(change) < 0.0005:
+        return "fa-flat"
+    return "fa-up" if change > 0 else "fa-down"
 
 
 def remember(key: str, default):
@@ -127,23 +173,31 @@ def comparison_table(
     )
 
 
-def run_and_report(tickers: list[str], start: date, end: date) -> None:
-    """Run the pipeline with live progress, then reload the page on success."""
-    with st.status(f"Loading {', '.join(tickers)}", expanded=True) as status:
+def run_and_report(groups: list[list[str]], start: date, end: date) -> None:
+    """Run the pipeline once per group of tickers with live progress, then reload the page on success."""
+    tickers = [t for group in groups for t in group]
+    names = ", ".join(tickers) if len(tickers) <= 12 else f"{len(tickers)} stocks"
+    with st.status(f"Loading {names}", expanded=True) as status:
         stage = st.empty()
+        logs, missing = "", []
+        for number, group in enumerate(groups, start=1):
+            part = f"Part {number} of {len(groups)}: " if len(groups) > 1 else ""
 
-        def on_line(line: str) -> None:
-            message = line.rsplit("|", 1)[-1].strip()
-            if message.startswith(("Stage ", "Fetching ")) and "complete" not in message:
-                stage.markdown(message.split(" (")[0])
+            def on_line(line: str) -> None:
+                message = line.rsplit("|", 1)[-1].strip()
+                if message.startswith(("Stage ", "Fetching ")) and "complete" not in message:
+                    stage.markdown(part + message.split(" (")[0])
 
-        ok, logs = data.run_pipeline(tickers, start, end, on_line)
-        missing = [t for t in tickers if f"No price data for {t}." in logs]
-        st.session_state["pipeline_logs"] = logs
-        st.session_state["pipeline_ok"] = ok
-        if not ok:
-            if len(missing) == len(tickers):
-                status.update(label=f"No usable price data for {', '.join(missing)}", state="error")
+            ok, output = data.run_pipeline(group, start, end, on_line)
+            logs += output + "\n"
+            absent = [t for t in group if f"No price data for {t}." in output]
+            missing += absent
+            st.session_state["pipeline_logs"] = logs
+            st.session_state["pipeline_ok"] = ok
+            if ok:
+                continue
+            if len(absent) == len(group):
+                status.update(label=f"No usable price data for {', '.join(absent)}", state="error")
                 stage.markdown("Check the symbol, which follows Yahoo Finance, or pick a range of at least six weeks.")
                 return
             status.update(label="The pipeline stopped before finishing", state="error")
@@ -159,7 +213,8 @@ def load_result() -> None:
     """Confirm the last data load once, on the page that started it."""
     loaded, missing = st.session_state.pop("load_result", ([], []))
     if loaded:
-        st.success(f"Loaded {', '.join(loaded)}.", icon=":material/check_circle:")
+        names = ", ".join(loaded) if len(loaded) <= 12 else f"{len(loaded)} stocks"
+        st.success(f"Loaded {names}.", icon=":material/check_circle:")
     if missing:
         st.warning(f"No usable price data for {', '.join(missing)}. Check the symbol or pick a longer range.")
 
@@ -208,7 +263,7 @@ def as_of_picker() -> None:
     with st.sidebar:
         day = st.date_input(
             "As of", min_value=first, max_value=last, key="as_of_input", on_change=save, args=("as_of_input",),
-            format="DD/MM/YYYY",
+            format="YYYY-MM-DD",
             help="Go back to a past day. Prices, statements, economic releases and news from after that day "
                  "are hidden everywhere, so that nothing known only later can influence what you see.",
         ) or last
@@ -238,6 +293,41 @@ def short_history_note(tickers: list[str]) -> None:
                    "margins and DCF are N/A. The free source only keeps about five quarters.")
 
 
+def data_notice() -> None:
+    """Offer an update when the user's own files are old or were written by an earlier version."""
+    if data.using_sample() or data.as_of():
+        return
+    old, last = data.outdated(), data.last_session()
+    age = (date.today() - last).days if last else 0
+    if old:
+        message = (f"**{', '.join(old)}** {'was' if len(old) == 1 else 'were'} processed before growth, ROE and ROA were "
+                   "corrected, so those figures are hidden.")
+    elif age > STALE_AFTER:
+        message = f"Prices end on {last:%d %b %Y}, {age} days ago."
+    else:
+        return
+    note, action = st.columns([5, 1], vertical_alignment="center")
+    note.warning(message, icon=":material/update:")
+    if action.button("Update now", type="primary", width="stretch", key="update_all",
+                     help="Downloads all loaded stocks again, up to the last session."):
+        st.session_state["update_all_now"] = True
+        st.switch_page(st.session_state["data_page"])
+
+
+def headlines(news: pd.DataFrame, summary: bool = True) -> None:
+    """List of articles, newest first, with their source and mood."""
+    rows = []
+    for item in news.itertuples():
+        source = "" if pd.isna(item.source) else f" · {item.source}"
+        mood = {"positive": "fa-up", "negative": "fa-down"}.get(item.sentiment, "fa-flat")
+        text = "" if not summary or pd.isna(item.summary) else f"<br><small>{html.escape(str(item.summary)[:220])}</small>"
+        rows.append(f"<div class='fa-news'><b>{html.escape(str(item.headline))}</b><br><small>"
+                    f"<span class='fa-tag'>{html.escape(str(item.ticker))}</span>{item.date:%d %b %Y}"
+                    f"{html.escape(source)} · <span class='{mood}'>{html.escape(str(item.sentiment).capitalize())}</span>"
+                    f"</small>{text}</div>")
+    st.html("".join(rows))
+
+
 def empty_workspace() -> None:
     st.info("No market data yet. Open **Data** in the sidebar to load your first tickers.")
 
@@ -261,6 +351,31 @@ def fetch_missing(tickers: list[str]) -> list[str]:
     return missing
 
 
+def stock_label(ticker: str) -> str:
+    name = universe.name_of(ticker)
+    return f"{ticker} · {name if name and name != ticker else data.sector_label(ticker)}"
+
+
+def stock_search() -> None:
+    """Jump to any stock from any page."""
+    options = data.loaded_tickers()
+    if data.is_demo():
+        options += [t for m in universe.SECTORS for t in universe.tickers_in(m) if t not in options]
+    if not options:
+        return
+
+    def remember_choice() -> None:
+        st.session_state["_search_open"] = st.session_state["stock_search"]
+        st.session_state["stock_search"] = None
+
+    st.selectbox("Find a stock", options, index=None, placeholder="Find a stock", key="stock_search",
+                 on_change=remember_choice, format_func=stock_label, label_visibility="collapsed")
+    if ticker := st.session_state.pop("_search_open", None):
+        st.session_state["active_ticker"] = ticker
+        save("active_ticker")
+        st.switch_page(st.session_state["stock_page"])
+
+
 def ticker_picker(key: str = "active_ticker", any_listed: bool = False) -> str | None:
     """Single-ticker selector shared by the pages that analyse one stock.
 
@@ -276,5 +391,5 @@ def ticker_picker(key: str = "active_ticker", any_listed: bool = False) -> str |
         st.session_state[key] = options[0]
     return st.selectbox(
         "Ticker", options, key=key, on_change=save, args=(key,),
-        format_func=lambda t: f"{t} · {data.sector_label(t)}",
+        format_func=stock_label,
     )
