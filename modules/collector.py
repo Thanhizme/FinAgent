@@ -1320,7 +1320,7 @@ class DataCollector:
                 "ticker":             ticker,
                 "revenue":            rev,
                 "gross_profit":       _v(_row(income, "Gross Profit")),
-                "operating_profit":   _v(_row(income, "Operating Income", "Operating Revenue")),
+                "operating_profit":   _v(_row(income, "Operating Income", "Total Operating Income As Reported")),
                 "net_income":         net_inc,
                 "eps":                eps,  
                 "total_assets":       assets,
