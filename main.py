@@ -224,7 +224,7 @@ def build_processors(raw_data: dict) -> dict:
             p = DataProcessor(df=df, ticker=ticker)
             p.normalise_types()
             p.remove_duplicates()
-            p.handle_missing_values(strategy="ffill")
+            # Never fill statement gaps: another quarter's figure is not an estimate.
             p.engineer_fundamental_features(
                 news_df=processed.get("news"),
                 industry_df=raw_data.get("industry"),
