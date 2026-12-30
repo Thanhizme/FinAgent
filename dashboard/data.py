@@ -67,6 +67,27 @@ def snapshot(ticker: str) -> dict[str, float]:
     return result
 
 
+def analysis_fundamentals(ticker: str) -> pd.DataFrame | None:
+    """Statements for the AI briefing, without the ratios the dashboard also hides."""
+    frame = fundamentals(ticker)
+    if frame is None:
+        return None
+    frame, shown = frame.copy(), snapshot(ticker)
+    for key, column, averages in (
+        ("pe", "pe", ["pe_1y_avg", "pe_5y_avg"]), ("pb", "pb", ["pb_1y_avg", "pb_5y_avg"]),
+        ("debt_to_equity", "debt_to_equity", []), ("current_ratio", "current_ratio", []),
+        ("interest_coverage", "interest_coverage", []), ("cash_conversion_cycle", "cash_conversion_cycle", []),
+        ("dcf_price", "dcf_intrinsic_price", []), ("dcf_upside", "dcf_upside", []),
+    ):
+        if column not in frame:
+            continue
+        value, latest = shown[key], frame[column].iloc[-1]
+        if pd.isna(value) or value != latest:
+            frame[[column, *(a for a in averages if a in frame)]] = float("nan")
+            frame.loc[frame.index[-1], column] = value
+    return frame
+
+
 def industry_of(ticker: str) -> str | None:
     """Industry reported by the data source, if any."""
     frame = fundamentals(ticker)

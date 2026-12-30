@@ -83,10 +83,10 @@ def _generate(ticker: str, peer: str | None) -> dict:
 
     agent = AnalysisAgent(provider="gemini", model=MODEL, max_tokens=8192, temperature=0.2)
     return agent.generate_full_analysis(
-        ticker_a=ticker, price_df_a=data.prices(ticker), fundamental_df_a=data.fundamentals(ticker),
+        ticker_a=ticker, price_df_a=data.prices(ticker), fundamental_df_a=data.analysis_fundamentals(ticker),
         macro_df=data.macro(), industry_df=data.industry(), news_df=data.news(),
         ticker_b=peer, price_df_b=data.prices(peer) if peer else None,
-        fundamental_df_b=data.fundamentals(peer) if peer else None,
+        fundamental_df_b=data.analysis_fundamentals(peer) if peer else None,
     )
 
 

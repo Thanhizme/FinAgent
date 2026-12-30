@@ -1544,7 +1544,7 @@ RULES:
             "DCF Intrinsic Price": fundamental_metrics.get("dcf_intrinsic_price"),
             "DCF Market Price": price_metrics.get("current_price"),
             "DCF Upside/Downside %": fundamental_metrics.get("dcf_upside"),
-            "DCF Valuation Status": "Overvalued" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) not in {"N/A", None} and float(fundamental_metrics.get("dcf_upside")) < -0.05 else "Undervalued" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) not in {"N/A", None} and float(fundamental_metrics.get("dcf_upside")) > 0.05 else "Fairly Valued",
+            "DCF Valuation Status": "N/A" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) in {"N/A", None} else "Overvalued" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) not in {"N/A", None} and float(fundamental_metrics.get("dcf_upside")) < -0.05 else "Undervalued" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) not in {"N/A", None} and float(fundamental_metrics.get("dcf_upside")) > 0.05 else "Fairly Valued",
         }
         display_valuation_metrics = {
             "Current P/E": self._format_metric_display(exact_valuation_metrics["Current P/E"]),
