@@ -524,6 +524,16 @@ class DataProcessor:
         expected = pd.Timedelta(days=quarters * 365.25 / QUARTERS_PER_YEAR)
         return (dates - dates.shift(quarters) - expected).abs() <= QUARTER_SPAN_TOLERANCE
 
+    def _same_quarter_last_year(self, column: str) -> pd.Series:
+        """Look up the value reported about one year earlier, by date."""
+        dates = pd.to_datetime(self.df['date'], errors='coerce')
+        history = pd.Series(self.df[column].to_numpy(), index=dates)
+        history = history[history.index.notna() & ~history.index.duplicated(keep='last')].sort_index()
+        matched = history.reindex(
+            dates - pd.DateOffset(years=1), method='nearest', tolerance=QUARTER_SPAN_TOLERANCE
+        )
+        return pd.Series(matched.to_numpy(), index=self.df.index)
+
     def _trailing_twelve_months(self, column: str) -> pd.Series:
         """Sum the last four consecutive quarters; NaN when any quarter is missing."""
         if column not in self.df.columns:
@@ -816,9 +826,8 @@ class DataProcessor:
 
         # --- Revenue growth (year over year, same fiscal quarter) ---
         if 'revenue' in self.df.columns:
-            prior_year = self.df['revenue'].shift(QUARTERS_PER_YEAR)
-            comparable = self._spans_quarters(QUARTERS_PER_YEAR) & (prior_year > 0)
-            self.df['revenue_growth'] = (self.df['revenue'] / prior_year - 1).where(comparable)
+            prior_year = self._same_quarter_last_year('revenue')
+            self.df['revenue_growth'] = self.df['revenue'] / prior_year.where(prior_year > 0) - 1
         else:
             self.df['revenue_growth'] = np.nan
 
