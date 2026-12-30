@@ -44,8 +44,11 @@ def align_benchmark(benchmark: pd.Series, dates: pd.DatetimeIndex) -> pd.Series:
 
     An older benchmark file must not turn into a flat line after its last session.
     """
-    aligned = benchmark.reindex(benchmark.index.union(dates)).ffill().reindex(dates)
-    return aligned.where(dates <= benchmark.index[-1] + pd.Timedelta(days=5))
+    source = pd.Series(benchmark.index, index=benchmark.index)
+    calendar = benchmark.index.union(dates)
+    aligned = benchmark.reindex(calendar).ffill().reindex(dates)
+    age = dates.to_series() - source.reindex(calendar).ffill().reindex(dates)
+    return aligned.where(age <= pd.Timedelta(days=5))
 
 
 def slice_period(prices: pd.DataFrame | pd.Series, period: str):
@@ -63,8 +66,11 @@ def slice_period(prices: pd.DataFrame | pd.Series, period: str):
 
 def trailing_returns(closes: pd.Series) -> dict[str, float]:
     """Return over each standard window; NaN when history is shorter than the window."""
+    periods = ["1W", "1M", "3M", "6M", "YTD", "1Y"]
+    if closes.empty:
+        return dict.fromkeys(periods, np.nan)
     result: dict[str, float] = {}
-    for period in ["1W", "1M", "3M", "6M", "YTD", "1Y"]:
+    for period in periods:
         window = slice_period(closes, period)
         end = closes.index[-1]
         if period == "YTD":
@@ -107,7 +113,8 @@ def performance_metrics(closes: pd.Series, risk_free_rate: float = 0.0) -> dict[
         "best_day", "worst_day", "skew", "kurtosis",
     ]
     if len(returns) < 2:
-        return dict.fromkeys(keys, np.nan)
+        known = {"total_return": returns.iloc[0]} if len(returns) else {}
+        return {**dict.fromkeys(keys, np.nan), **known}
 
     mean = returns.mean() * TRADING_DAYS
     volatility = returns.std() * np.sqrt(TRADING_DAYS)
@@ -183,7 +190,7 @@ def rolling_metric(
         return (std * np.sqrt(TRADING_DAYS)).dropna(how="all")
     if metric == "sharpe":
         excess = returns.rolling(window).mean() * TRADING_DAYS - risk_free_rate
-        return (excess / (std * np.sqrt(TRADING_DAYS))).dropna(how="all")
+        return (excess / (std.where(std > 0) * np.sqrt(TRADING_DAYS))).dropna(how="all")
     if benchmark is None:
         return pd.DataFrame()
     market = benchmark.reindex(closes.index).pct_change()
@@ -264,7 +271,8 @@ def resample_ohlcv(frame: pd.DataFrame, timeframe: str) -> pd.DataFrame:
     return (
         bars.set_index("date")
         .resample(rule)
-        .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+        .agg({"open": "first", "high": "max", "low": "min", "close": "last",
+              "volume": lambda v: v.sum(min_count=1)})
         .dropna(subset=["close"])
         .reset_index()
     )

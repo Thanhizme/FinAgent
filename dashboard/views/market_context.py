@@ -83,7 +83,7 @@ def _macro() -> None:
         if factor:
             levels = pd.to_numeric(macro.set_index("date")[factor], errors="coerce")
             levels = levels[~levels.index.duplicated(keep="last")]
-            both = pd.concat({ticker: closes, FACTOR_LABELS[factor]: levels}, axis=1).ffill()
+            both = pd.concat({ticker: closes, FACTOR_LABELS[factor]: levels}, axis=1, sort=True).ffill()
             both = both.reindex(closes.index).dropna()
             fig = None
             if len(both) > 1:
