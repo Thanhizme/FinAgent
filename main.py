@@ -46,6 +46,10 @@ SUGGESTED_TICKERS = [
 ]
 
 
+# ADX and the other 14-session indicators fail on shorter histories.
+MIN_BARS = 28
+
+
 def _infer_market_from_tickers(tickers: list[str]) -> str:
     """Infer market scope for benchmark selection.
 
@@ -158,30 +162,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     return parser
 
-def run_collection(tickers: list[str], start: str, end: str) -> dict:
-    logger.info("Stage 1: Data Collection")
-    market = _infer_market_from_tickers(tickers)
-    collector = DataCollector(tickers=tickers, start_date=start, end_date=end, market=market)
-
-    prices = collector.fetch_stock_prices()
-    if not prices:
-        logger.error("No price data found for %s. Check the symbols.", ", ".join(tickers))
-        sys.exit(1)
-    # Unknown symbols would fail every later step, so continue without them.
-    collector.tickers = [t for t in collector.tickers if t in prices]
-
-    raw_data = {
-        "prices"      : prices,
-        "benchmark"   : collector.fetch_benchmark(),
-        "peers"       : collector.fetch_peers(),
-        "fundamental" : collector.fetch_financial_statements(),
-        "macro"       : collector.fetch_macro_indicators(),
-        "industry"    : collector.fetch_industry_data(),
-        "news"        : collector.fetch_news(query=" ".join(tickers)),
-    }
-    logger.info("Data collection complete - %d ticker(s) collected.", len(prices))
-    return raw_data
-
 def drop_untraded_bars(prices: pd.DataFrame) -> pd.DataFrame:
     """Remove flat zero-volume bars, which are not trading sessions.
 
@@ -196,8 +176,48 @@ def drop_untraded_bars(prices: pd.DataFrame) -> pd.DataFrame:
         & prices["high"].eq(prices["low"])
         & prices["open"].eq(prices["close"])
     )
+    # Mutual funds publish one price a day and never report volume: keep them whole.
+    if untraded.all() and len(prices) >= MIN_BARS:
+        return prices
     return prices[~untraded].reset_index(drop=True)
 
+
+def usable_prices(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Clean every price history and leave out those too short for the indicators."""
+    usable = {}
+    for ticker, frame in frames.items():
+        cleaned = drop_untraded_bars(frame)
+        if len(cleaned) >= MIN_BARS:
+            usable[ticker] = cleaned
+        else:
+            logger.warning("No price data for %s. Only %d traded sessions found.", ticker, len(cleaned))
+    return usable
+
+
+def run_collection(tickers: list[str], start: str, end: str) -> dict:
+    logger.info("Stage 1: Data Collection")
+    market = _infer_market_from_tickers(tickers)
+    collector = DataCollector(tickers=tickers, start_date=start, end_date=end, market=market)
+
+    prices = usable_prices(collector.fetch_stock_prices())
+    if not prices:
+        logger.error("No price data found for %s. Check the symbols.", ", ".join(tickers))
+        sys.exit(1)
+    # Unknown symbols would fail every later step, so continue without them.
+    collector.tickers = [t for t in collector.tickers if t in prices]
+    collector.market = _infer_market_from_tickers(collector.tickers)
+
+    raw_data = {
+        "prices"      : prices,
+        "benchmark"   : collector.fetch_benchmark(),
+        "peers"       : usable_prices(collector.fetch_peers()),
+        "fundamental" : collector.fetch_financial_statements(),
+        "macro"       : collector.fetch_macro_indicators(),
+        "industry"    : collector.fetch_industry_data(),
+        "news"        : collector.fetch_news(query=" ".join(tickers)),
+    }
+    logger.info("Data collection complete - %d ticker(s) collected.", len(prices))
+    return raw_data
 
 def build_processors(raw_data: dict) -> dict:
     logger.info("Wrapper: build_processors() - bat dau clean toan bo data")
@@ -207,7 +227,7 @@ def build_processors(raw_data: dict) -> dict:
     for ticker, df in raw_data.get("prices", {}).items():
         if df is not None and not df.empty:
             logger.info("  Processing price: %s", ticker)
-            processed["prices"][ticker] = DataProcessor(df=drop_untraded_bars(df), ticker=ticker).run_pipeline()
+            processed["prices"][ticker] = DataProcessor(df=df, ticker=ticker).run_pipeline()
 
     bm_df = raw_data.get("benchmark")
     if bm_df is not None and not bm_df.empty:
@@ -223,7 +243,7 @@ def build_processors(raw_data: dict) -> dict:
     for ticker, df in raw_data.get("peers", {}).items():
         if df is not None and not df.empty:
             logger.info("  Processing peer: %s", ticker)
-            processed["peers"][ticker] = DataProcessor(df=drop_untraded_bars(df), ticker=ticker).run_pipeline()
+            processed["peers"][ticker] = DataProcessor(df=df, ticker=ticker).run_pipeline()
 
     news_df = raw_data.get("news")
     if news_df is not None and not news_df.empty:
