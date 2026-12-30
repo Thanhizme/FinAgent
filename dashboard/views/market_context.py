@@ -96,8 +96,13 @@ def _news() -> None:
     if news is None:
         st.info("No news yet. Add NEWS_API_KEY to your .env file, then load data to collect headlines.")
         return
-    st.caption("Headlines come from the most recent data load only. Sentiment is a keyword match on the "
-               "headline, so read it as a rough signal.")
+    first, last = news["date"].min(), news["date"].max()
+    st.caption(f"Headlines from {first:%d %b %Y} to {last:%d %b %Y}, collected by a past data load. Sentiment "
+               "is a keyword match on the headline, so read it as a rough signal.")
+    newest_price = max((data.prices(t)["date"].iloc[-1] for t in data.loaded_tickers()
+                        if data.prices(t) is not None), default=last)
+    if (newest_price - last).days > 14:
+        st.warning("These headlines are much older than your prices. Reload the tickers to refresh them.")
     tickers = sorted(news["ticker"].dropna().unique())
     a, b = st.columns(2)
     chosen = a.multiselect("Tickers", tickers, default=tickers, key=f"news_tickers_{'_'.join(tickers)}")

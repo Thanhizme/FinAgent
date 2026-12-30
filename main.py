@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 
+from modules.processor import PROCESSED_DATA_DIR
 from modules import (
     AIAgent,
     Backtester,
@@ -232,6 +233,9 @@ def build_processors(raw_data: dict) -> dict:
         processed["news"] = p.df
         p._save_csv(filename="news_processed.csv")
     elif news_df is not None:
+        # A failed or empty request must not erase the headlines collected earlier.
+        news_path = PROCESSED_DATA_DIR / "news_processed.csv"
+        keep_stored = news_path.exists() and len(pd.read_csv(news_path)) > 0
         processed["news"] = pd.DataFrame(
             columns=[
                 "date", "ticker", "article_count", "headline", "summary", "source",
@@ -239,7 +243,8 @@ def build_processors(raw_data: dict) -> dict:
                 "negative_count", "event_type",
             ]
         )
-        DataProcessor(df=processed["news"], ticker="news")._save_csv(filename="news_processed.csv")
+        if not keep_stored:
+            DataProcessor(df=processed["news"], ticker="news")._save_csv(filename="news_processed.csv")
 
     processed["fundamental"] = {}
     for ticker, df in raw_data.get("fundamental", {}).items():

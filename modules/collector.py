@@ -424,6 +424,10 @@ class DataCollector:
         "macro":             ["fed", "inflation", "cpi", "gdp", "interest rate", "central bank"],
         "legal":             ["lawsuit", "regulatory", "sanction", "compliance", "fine", "penalty", "sec", "investigation", "fraud"],
     }
+    _MEDIA_RELEASE = re.compile(
+        r"\b(?:480|720|1080|2160)p\b|\bweb-?(?:dl|rip)\b|\bblu-?ray\b|\bhdtv\b|\b[xh]\.?26[45]\b", re.IGNORECASE
+    )
+
     _NEWS_ENTITY_ALIASES = {
         "AAPL": ["Apple", "Apple Inc"],
         "MSFT": ["Microsoft", "Microsoft Corp"],
@@ -630,6 +634,9 @@ class DataCollector:
                 ((article.get("source") or {}).get("name") or ""),
             ]
         ).lower()
+        # Release names such as "Title 1080p AMZN WEB-DL" only look like ticker mentions.
+        if self._MEDIA_RELEASE.search(text):
+            return False
 
         terms = self._get_news_search_terms(ticker)
         strong_terms = [term for term in terms if term.upper() != ticker.upper()]
