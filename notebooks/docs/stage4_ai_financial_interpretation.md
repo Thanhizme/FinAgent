@@ -33,7 +33,6 @@ Output the following fields as labelled lines:
 - Industry & Sub-sector
 - Market Cap Classification (Large / Mid / Small Cap) with approximate USD value
 
-# Change a little bit from the previous version
 **Summary Statement**
 - `Short-term View (1–3 months):`
     - 1 sentence summarizing Fundamental signal
@@ -100,7 +99,6 @@ For each indicator below, output:
 5. `us_cpi` — US inflation level
 
 **Industry Valuation & Profitability** *(source: `industry_df`)*
-# Change a little bit
 *(Each indicator as a bullet point, followed by a 1-sentence comparative conclusion)*
 
 
@@ -153,7 +151,6 @@ For each detected `event_type`, output the event + 2–3 sentence interpretation
 ### D. Valuation Analysis
 
 **Fundamental Valuation**
-# Change a little bit
 1. **P/E**
 - `P/E 1Y`: {value}
 - `P/E 5Y`: {value}
@@ -325,17 +322,3 @@ Generate a concise comparative conclusion that:
 * **Formatting:** Markdown tables for comparison matrices; numbered bullet format (`1. Indicator: Value → Analysis`) for all metric sections.
 * **Language:** English by default. Vietnamese supported if specified by user.
 * **Strict Rule:** The LLM must never return raw numbers without analytical interpretation. Every metric must include a 2–3 sentence explanatory paragraph.
-
----
-
-## 4. Copilot Execution Prompt
-
-> "Implement the AI Analysis logic in `modules/analyzer.py` based on `#file:module4.md`.
-> Construct a comprehensive prompt template that pipes Module 2 data and Module 3 insights into the LLM.
-> The output must strictly follow the Executive Summary → Macro → Financial Health → Valuation → Comparison structure.
-> For every single metric and indicator across all sections, the LLM must output:
-> `{Indicator}: {Value} → {2–3 sentence analytical interpretation}`
-> The LLM must never return standalone numbers without interpretation.
-> Ensure the DCF calculation and Peer Comparison logic are dynamically handled based on the input tickers.
-> Target Output: A structured Markdown report for the Streamlit 'AI Insight' tab."
-

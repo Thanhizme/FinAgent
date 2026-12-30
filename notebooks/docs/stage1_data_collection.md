@@ -103,19 +103,8 @@ The DataCollector must ensure the resulting CSV files/DataFrames strictly contai
  3. Ensure deterministic sorting by the `date` column.
 
 
----
 
-
-## 6. Copilot Execution Prompt (Internal Use)
-
-
-> "Draft a Python class `DataCollector` that implements the logic in `#file:module1.md`.
-> Integrate `yfinance`, `NewsAPI`, and `FRED API` (using requests to api.stlouisfed.org).
-> Ensure the fundamental data extracts operating_cash_flow, capital_expenditure, interest_expense, tax_rate, receivables, inventory, COGS, current_assets, current_liabilities, market cap and macro data is structured in a Wide Format with Forward-Fill.
-> Output DataFrames must strictly follow the schemas in Section 4."
-
-
-## 7. Implementation Notes (Current Project)
+## 6. Implementation Notes (Current Project)
 
 
 - Raw data is persisted under `data/raw/`.

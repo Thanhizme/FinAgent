@@ -139,16 +139,3 @@
 * Prevent title/legend overlap in constrained widths.
 * Keep marker legend readable on desktop and laptop resolutions.
 * Preserve consistent typography, spacing, and color semantics across all charts (e.g., S&P 500 always uses a specific neutral color like white or gray, while A and B use distinct primary colors).
-
-
-## 7. Copilot Execution Prompt
-
-
-> "Implement visualization logic in `modules/visualizer.py` based on `#file:module3.md`.
-> Use Plotly to render:
-> 1. Price-volume with MA20/50/200.
-> 2. Returns distribution (histogram + KDE, x=return, y=frequency).
-> 3. Asset Correlation heatmap (Target Stocks vs S&P 500).
-> 4. Cumulative Performance line chart (Target Stocks vs S&P 500 starting from day 1).
-> 5. Efficient Frontier scatter plot (y=return, x=volatility) by simulating random portfolio weights using individual asset return series.
-> Ensure data is date-aligned for comparison charts. Save outputs to `data/processed/visualization/` as HTML (required) and PNG (best effort)."

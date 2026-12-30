@@ -165,14 +165,8 @@ Fundamental Valuation: pe_1y_avg, pe_5y_avg, pe_industry, pb_1y_avg, pb_5y_avg, 
 Technical Valuation: rsi_14, macd_line, macd_signal, macd_hist, beta, sharpe_ratio, volatility_30, max_drawdown, ma20_signal, ma50_signal, ma200_signal
 
 
-## 7. Copilot Execution Prompt
 
-
-> "Write a Python script `processor.py` that loads CSVs from `data/raw/` and applies the cleaning and feature engineering logic defined in #file:module2.md.
-> Use `pandas` for time-series manipulation and the `ta` library for technical indicators like RSI, MACD, and ATR."
-
-
-## 8. Output Location (Current Project)
+## 7. Output Location (Current Project)
 
 
 - Processed CSVs are persisted in `data/processed/processed_data/`.
