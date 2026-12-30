@@ -158,12 +158,18 @@ def benchmark(market: str) -> pd.DataFrame | None:
 def benchmark_name(market: str) -> str:
     """Name of the stored index. TR marks the version that reinvests dividends."""
     name, frame = universe.benchmark_name(market), benchmark(market)
-    return f"{name} TR" if frame is not None and frame["ticker"].iloc[-1] == "^SP500TR" else name
+    symbol = None if frame is None else frame["ticker"].iloc[-1]
+    if symbol == "VNINDEX_PROXY":
+        return "VN large caps"
+    return f"{name} TR" if symbol == "^SP500TR" else name
 
 
 def benchmark_note(market: str) -> str | None:
-    """Warn when the index leaves out the dividends that stock prices include."""
+    """What to keep in mind when comparing stocks with the stored index, if anything."""
     name = benchmark_name(market)
+    if name == "VN large caps":
+        return ("The VN-Index was not available, so this is an equally weighted basket of ten large "
+                "Vietnamese stocks.")
     if benchmark(market) is None or name.endswith(" TR"):
         return None
     return f"{name} excludes dividends while stock prices include them, which slightly favours the stocks."

@@ -537,7 +537,7 @@ class DataCollector:
         proxy_level = (1.0 + proxy_returns).cumprod() * 1000.0
         benchmark_df = proxy_level.rename("close").to_frame().reset_index()
         benchmark_df = benchmark_df.rename(columns={benchmark_df.columns[0]: "date"})
-        benchmark_df.insert(1, "ticker", "VNINDEX")
+        benchmark_df.insert(1, "ticker", "VNINDEX_PROXY")
         benchmark_df["volume"] = np.nan
         benchmark_df = self._validate_df(benchmark_df, "benchmark_vnindex_proxy")
 

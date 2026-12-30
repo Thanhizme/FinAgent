@@ -129,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--start",
         default=DEFAULT_START,
         metavar="YYYY-MM-DD",
-        help="Historical data start date (default: 18 months ago).",
+        help="Historical data start date (default: 30 months ago).",
     )
     parser.add_argument(
         "--end",
@@ -404,10 +404,12 @@ def run_processing(raw_data: dict) -> dict:
         processed_data["benchmark"] = benchmark_processor.df
         # One file per market: loading Vietnamese stocks must not replace the US index.
         filename = f"benchmark_{market}_processed.csv"
-        benchmark_processor.df = add_to_stored(benchmark_processor.df, filename, ["date", "ticker"])
-        latest_symbol = processed_data["benchmark"]["ticker"].iloc[-1]
-        # A fallback index has another level, so it cannot continue the stored one.
-        benchmark_processor.df = benchmark_processor.df[benchmark_processor.df["ticker"] == latest_symbol]
+        symbol = processed_data["benchmark"]["ticker"].iloc[-1]
+        # Every index has its own level, and the proxy restarts at 1,000 on each run,
+        # so only rows of the same published index can continue each other.
+        if symbol != "VNINDEX_PROXY":
+            combined = add_to_stored(benchmark_processor.df, filename, ["date", "ticker"])
+            benchmark_processor.df = combined[combined["ticker"] == symbol]
         benchmark_processor._save_csv(filename=filename)
 
     logger.info("Processing complete.")
