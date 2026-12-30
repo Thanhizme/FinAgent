@@ -104,7 +104,7 @@ def _technical(ticker: str, frame: pd.DataFrame, year_range: tuple[float, float]
     matrix = technical.indicator_matrix(frame)
     ui.chart_card(
         "Indicator correlation", risk_charts.correlation_heatmap(matrix) if len(matrix) > 1 else None,
-        key="stock_indicator_corr", table=matrix.round(3),
+        key="stock_indicator_corr", wide=True, table=matrix.round(3),
         caption="Indicators that move together repeat the same information.",
     )
 
@@ -157,7 +157,7 @@ def _risk(ticker: str, market: str, closes: pd.Series) -> None:
         )
     table = risk_charts.monthly_table(closes)
     ui.chart_card(
-        "Monthly returns", risk_charts.returns_heatmap(table), key="stock_monthly",
+        "Monthly returns", risk_charts.returns_heatmap(table), key="stock_monthly", wide=True,
         caption="Full history. The first and last months can be partial.",
         table=table.map(lambda v: "" if pd.isna(v) else f"{v:+.2%}"),
     )
@@ -186,6 +186,8 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
         ("DCF upside", f.signed_percent(s["dcf_upside"]),
          "FCFE model from the pipeline. Very sensitive to its growth and discount-rate assumptions."),
     ])
+    if pd.isna(s["revenue_growth"]):
+        st.caption("Revenue growth is N/A because the source has no figure for the same quarter last year.")
     ui.metric_row([
         ("Revenue growth", f.signed_percent(s["revenue_growth"]),
          "Latest quarter against the same quarter last year."),
@@ -238,7 +240,7 @@ def _sector_valuation(ticker: str, snapshot: dict[str, float]) -> None:
     metrics = [(label, {t: snapshots[t][key] for t in tickers}, f.multiple)
                for label, key in (("P/E", "pe"), ("P/B", "pb"), ("P/S", "ps"))]
     ui.chart_card("Valuation against sector peers",
-                  fundamental_charts.metric_bars(metrics, tickers, colors), key="fund_sector",
+                  fundamental_charts.metric_bars(metrics, tickers, colors), key="fund_sector", wide=True,
                   caption=f"{sector} tickers in your workspace.")
 
 

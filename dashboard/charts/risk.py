@@ -42,11 +42,13 @@ def multi_line(
         fig.add_scatter(
             x=lines.index, y=lines[name], mode="lines", name=name,
             line=dict(color=colors.get(name, theme.BENCHMARK), width=2,
-                      dash="dot" if is_benchmark else "solid"),
+                      dash="dot" if is_benchmark else theme.line_dash(colors[name])),
             hovertemplate=f"%{{y:{hover_format}}}",
         )
     if baseline is not None:
         fig.add_hline(y=baseline, line=dict(color=theme.MUTED, width=1), opacity=0.5)
+    if y_format == ".0%":
+        y_format = theme.percent_ticks(lines.stack())
     theme.style(fig, height, y_format, hovermode="x unified", showlegend=len(lines.columns) > 1)
     if end_labels and 1 < len(lines.columns) <= 5:
         _end_labels(fig, lines, hover_format)
@@ -140,7 +142,7 @@ def risk_return(points: pd.DataFrame, colors: dict[str, str], risk_free_rate: fl
                   annotation_font=dict(size=11, color=theme.MUTED))
     fig.update_xaxes(title="Annualised volatility", tickformat=".0%", showgrid=True,
                      range=[0, float(points["volatility"].max()) * 1.15])
-    fig.update_yaxes(title="Annualised return")
+    fig.update_yaxes(title="Mean return, annualised")
     return theme.style(fig, 420, ".0%")
 
 
@@ -180,6 +182,7 @@ def frontier(result: dict[str, pd.DataFrame], colors: dict[str, str]) -> go.Figu
             hovertemplate=(f"<b>{label}</b><br>Volatility %{{x:.1%}}<br>Return %{{y:.1%}}"
                            f"<br>Sharpe {row['sharpe']:.2f}<br>{weights(row)}<extra></extra>"),
         )
-    fig.update_xaxes(title="Annualised volatility", tickformat=".0%", showgrid=True)
-    fig.update_yaxes(title="Annualised return")
-    return theme.style(fig, 440, ".0%")
+    fig.update_xaxes(title="Annualised volatility", showgrid=True,
+                     tickformat=theme.percent_ticks(assets["volatility"], curve["volatility"]))
+    fig.update_yaxes(title="Mean return, annualised")
+    return theme.style(fig, 440, theme.percent_ticks(assets["return"], curve["return"]))

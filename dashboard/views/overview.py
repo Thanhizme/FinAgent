@@ -41,7 +41,7 @@ def render() -> None:
             "Trend (3M)": analytics.slice_period(closes, "3M").round(2).tolist(),
             "52W position": (closes.iloc[-1] - low) / (high - low) if high > low else None,
             "RSI 14": pd.to_numeric(frame.get("rsi_14"), errors="coerce").iloc[-1] if "rsi_14" in frame else None,
-            "Volatility": closes.pct_change().tail(60).std() * analytics.TRADING_DAYS ** 0.5,
+            "Volatility (60D)": closes.pct_change().tail(60).std() * analytics.TRADING_DAYS ** 0.5,
             "Updated": closes.index[-1],
         })
     table = pd.DataFrame(rows)
@@ -71,7 +71,7 @@ def render() -> None:
     changes = ["1D", "1W", "1M", "YTD", "1Y"]
     styled = table.style.format(
         {"Close": lambda v: f.price(v, symbol), **dict.fromkeys(changes, f.signed_percent)}
-    ).map(lambda v: "" if pd.isna(v) or v == 0 else f"color: {'#2fc447' if v > 0 else '#f0696a'}", subset=changes)
+    ).map(lambda v: "" if pd.isna(v) or abs(v) < 0.0005 else f"color: {'#2fc447' if v > 0 else '#f0696a'}", subset=changes)
     st.dataframe(
         styled, hide_index=True, width="stretch", height=36 * (len(table) + 1) + 2 if len(table) < 18 else 640,
         column_config={
@@ -80,7 +80,7 @@ def render() -> None:
                 format="percent", min_value=0.0, max_value=1.0, color=theme.ACCENT,
                 help="0% is the 52-week low, 100% the 52-week high."),
             "RSI 14": st.column_config.NumberColumn(format="%.0f"),
-            "Volatility": st.column_config.NumberColumn(format="percent", help="Annualised, last 60 sessions."),
+            "Volatility (60D)": st.column_config.NumberColumn(format="percent", help="Annualised, last 60 sessions."),
             "Updated": st.column_config.DateColumn(format="DD MMM YYYY"),
         },
     )

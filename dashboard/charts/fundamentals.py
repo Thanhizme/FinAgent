@@ -76,7 +76,7 @@ def margins(frame: pd.DataFrame) -> go.Figure | None:
         fig.add_scatter(x=quarter_labels(frame["date"]), y=values, mode="lines+markers", name=label,
                         line=dict(color=color, width=2), marker=dict(size=8),
                         hovertemplate=f"{label} %{{y:.1%}}<extra></extra>")
-    return theme.style(fig, 340, ".0%", hovermode="x unified")
+    return theme.style(fig, 340, ".0%", hovermode="x unified", showlegend=True)
 
 
 def health_radars(scores: dict[str, dict[str, float]], colors: dict[str, str]) -> go.Figure | None:

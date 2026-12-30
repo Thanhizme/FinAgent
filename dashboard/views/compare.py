@@ -112,9 +112,11 @@ def _selection() -> tuple[str, list[str]]:
 
             with st.container(horizontal=True, vertical_alignment="center"):
                 st.caption(f"Add from {universe.sector_of(selected[0])}", width="content")
-                for peer in peers[:6]:
+                for peer in sorted(peers, key=lambda t: t not in loaded[market])[:6]:
+                    ready = peer in loaded[market]
                     st.button(peer, key=f"add_{peer}", on_click=add, args=(peer,),
-                              icon=":material/add:")
+                              icon=":material/add:" if ready else ":material/download:",
+                              help=None if ready else "Not loaded yet. Adding it asks for a data load.")
     return market, selected
 
 
@@ -138,13 +140,13 @@ def _performance(tickers, closes, full, benchmark, name, colors) -> None:
     left, right = st.columns([1, 1.35])
     trailing = pd.DataFrame({t: analytics.trailing_returns(full[t]) for t in tickers}).T
     with left:
-        ui.chart_card("Trailing returns", risk_charts.returns_heatmap(trailing), key="compare_trailing",
+        ui.chart_card("Trailing returns", risk_charts.returns_heatmap(trailing), key="compare_trailing", wide=True,
                       caption="Up to the last shared session. Blank means not enough history.",
                       table=trailing.map(lambda v: f.signed_percent(v, 2)))
     monthly = pd.DataFrame({t: analytics.monthly_returns(full[t]) for t in tickers}).tail(12).T
     monthly.columns = [d.strftime("%b %y") for d in monthly.columns]
     with right:
-        ui.chart_card("Monthly returns", risk_charts.returns_heatmap(monthly), key="compare_monthly",
+        ui.chart_card("Monthly returns", risk_charts.returns_heatmap(monthly), key="compare_monthly", wide=True,
                       caption="Last 12 months. The current month is partial.",
                       table=monthly.map(lambda v: f.signed_percent(v, 2)))
 
@@ -160,7 +162,7 @@ def _risk(tickers, closes, full, benchmark, name, colors, rf) -> None:
 
     rows = [
         row("Total return", "total_return", f.signed_percent, 1),
-        row("Annualised return", "cagr", f.signed_percent, 1),
+        row("Annualised return (CAGR)", "cagr", f.signed_percent, 1),
         row("Volatility", "volatility", f.percent, -1),
         row("Sharpe", "sharpe", f.number, 1),
         row("Sortino", "sortino", f.number, 1),
@@ -198,7 +200,8 @@ def _risk(tickers, closes, full, benchmark, name, colors, rf) -> None:
             points.loc[name] = [stats["volatility"], b.pct_change().mean() * analytics.TRADING_DAYS,
                                 stats["sharpe"]]
         ui.chart_card("Risk and return", risk_charts.risk_return(points, colors, rf), key="compare_scatter",
-                      caption="Up and to the left is better. Return is the average daily return times 252.")
+                      caption="Up and to the left is better. Return is the average daily return "
+                              "times 252, which sits above the compounded return in the scorecard.")
     with right:
         ui.chart_card("Daily return spread", risk_charts.return_boxes(returns, colors), key="compare_boxes",
                       caption="Boxes hold the middle half of days. Dots are unusual days.")
@@ -254,7 +257,7 @@ def _fundamentals(tickers, snapshots, colors) -> None:
     chosen = ["Revenue growth (YoY)", "Net margin (TTM)", "ROE (TTM)", "Debt / equity",
               "Current ratio", "Interest cover"]
     ui.chart_card("Key ratios", fundamental_charts.metric_bars(
-        [by_label[c][:3] for c in chosen], tickers, colors), key="compare_ratios",
+        [by_label[c][:3] for c in chosen], tickers, colors), key="compare_ratios", wide=True,
         caption="Each panel has its own scale, so read lengths within a panel only.")
     st.subheader("Fundamental scorecard", anchor=False)
     st.caption("TTM means trailing twelve months. It shows N/A when the source is missing one of the "
@@ -270,13 +273,13 @@ def _valuation(tickers, snapshots, full, colors, symbol) -> None:
         ("P/S", "ps", f.multiple, -1),
         ("FCF yield", "fcf_yield", f.percent, 1),
         ("DCF estimate", "dcf_price", lambda v: f.price(v, symbol), 0),
-        ("DCF upside", "dcf_upside", f.signed_percent, 1),
+        ("DCF upside", "dcf_upside", f.signed_percent, 0),
     ])
     if all(pd.isna(v) for _, values, *_ in rows for v in values.values()):
         st.info("No valuation data is available for this selection.")
         return
     ui.chart_card("Valuation multiples", fundamental_charts.metric_bars(
-        [r[:3] for r in rows[1:4]], tickers, colors), key="compare_multiples",
+        [r[:3] for r in rows[1:4]], tickers, colors), key="compare_multiples", wide=True,
         caption="Multiples use the market price from the last data load. N/A means negative earnings or "
                 "equity, a missing quarter, or statements in another currency than the share price.")
     dcf = pd.DataFrame({
@@ -288,7 +291,8 @@ def _valuation(tickers, snapshots, full, colors, symbol) -> None:
                   caption="One simple FCFE model for every company. Treat it as a prompt for questions, "
                           "not a price target. Financial firms are left out.")
     st.subheader("Valuation scorecard", anchor=False)
-    st.caption("A lower multiple is highlighted as cheaper, which is not the same as better.")
+    st.caption("A lower multiple is highlighted as cheaper, which is not the same as better. "
+               "DCF has no winner because its result swings with its assumptions.")
     ui.comparison_table(rows, tickers, key="compare_valuation_table")
 
 
@@ -296,7 +300,7 @@ def _diversification(closes, colors, rf) -> None:
     left, right = st.columns(2)
     matrix = closes.pct_change().corr()
     with left:
-        ui.chart_card("Return correlation", risk_charts.correlation_heatmap(matrix), key="compare_corr",
+        ui.chart_card("Return correlation", risk_charts.correlation_heatmap(matrix), key="compare_corr", wide=True,
                       caption="Lower correlation means the stocks offset each other more.")
     with right:
         try:

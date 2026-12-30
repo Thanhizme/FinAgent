@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
@@ -67,6 +68,11 @@ h3 {{ font-size: 1.1rem !important; padding-top: 0.75rem !important; }}
     display: inline-block; border: 1px solid {BORDER}; border-radius: 999px;
     padding: 0.05rem 0.6rem; margin-right: 0.4rem; font-size: 0.8rem; color: {MUTED};
 }}
+@media (max-width: 640px) {{
+    /* Wide charts scroll inside their card instead of squeezing their labels. */
+    [class*="st-key-card_wide"] {{ overflow-x: auto; }}
+    [class*="st-key-card_wide"] [data-testid="stPlotlyChart"] {{ min-width: 760px; }}
+}}
 .fa-news {{ border-bottom: 1px solid {BORDER}; padding: 0.65rem 0; }}
 .fa-news:last-child {{ border-bottom: 0; }}
 .fa-news b {{ font-weight: 600; }}
@@ -88,6 +94,17 @@ def series_colors(tickers: list[str]) -> dict[str, str]:
         if ticker not in slots:
             slots[ticker] = next(i for i in range(len(tickers)) if i not in slots.values())
     return {t: SERIES[slots[t] % MAX_SERIES] for t in tickers}
+
+
+def line_dash(color: str) -> str:
+    """Dash the later colours: eight hues alone cannot all be told apart."""
+    return "solid" if SERIES.index(color) < 4 else "8px,3px"
+
+
+def percent_ticks(*values: pd.Series) -> str:
+    """Tick format with enough decimals that neighbouring ticks never read the same."""
+    known = pd.concat(values).dropna()
+    return ".1%" if not known.empty and known.max() - known.min() < 0.08 else ".0%"
 
 
 def style(fig: go.Figure, height: int = 380, y_format: str | None = None, **layout) -> go.Figure:

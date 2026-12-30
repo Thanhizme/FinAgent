@@ -50,9 +50,13 @@ def chart_card(
     caption: str | None = None,
     table: pd.DataFrame | None = None,
     empty: str = "Not enough data for this chart.",
+    wide: bool = False,
 ) -> None:
-    """Show a chart in a card with an optional table view of the same data."""
-    with st.container(border=True, key=f"card_{key}"):
+    """Show a chart in a card with an optional table view of the same data.
+
+    ``wide`` charts keep their width on a phone and scroll sideways.
+    """
+    with st.container(border=True, key=f"card_wide_{key}" if wide else f"card_{key}"):
         with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
             st.markdown(f"**{title}**", width="content")
             if fig is not None and table is not None:

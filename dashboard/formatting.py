@@ -12,7 +12,10 @@ def percent(value, digits: int = 1) -> str:
 
 
 def signed_percent(value, digits: int = 1) -> str:
-    return MISSING if pd.isna(value) else f"{value:+.{digits}%}"
+    if pd.isna(value):
+        return MISSING
+    rounded = round(value, digits + 2)
+    return f"{rounded:+.{digits}%}" if rounded else f"{0:.{digits}%}"
 
 
 def number(value, digits: int = 2) -> str:
