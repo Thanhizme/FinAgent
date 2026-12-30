@@ -2,6 +2,7 @@
 import argparse
 import logging
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -226,16 +227,20 @@ def run_collection(tickers: list[str], start: str, end: str) -> dict:
     collector.tickers = [t for t in collector.tickers if t in prices]
     collector.market = _infer_market_from_tickers(collector.tickers)
 
-    raw_data = {
-        "market"      : "VN" if collector.market == "VN" else "US",
-        "prices"      : prices,
-        "benchmark"   : collector.fetch_benchmark(),
-        "peers"       : usable_prices(collector.fetch_peers()),
-        "fundamental" : collector.fetch_financial_statements(),
-        "macro"       : collector.fetch_macro_indicators(),
-        "industry"    : collector.fetch_industry_data(),
-        "news"        : collector.fetch_news(query=" ".join(tickers)),
+    # Independent sources: waiting for them side by side takes as long as the slowest one.
+    sources = {
+        "benchmark"   : collector.fetch_benchmark,
+        "peers"       : lambda: usable_prices(collector.fetch_peers()),
+        "fundamental" : collector.fetch_financial_statements,
+        "macro"       : collector.fetch_macro_indicators,
+        "industry"    : collector.fetch_industry_data,
+        "news"        : lambda: collector.fetch_news(query=" ".join(tickers)),
     }
+    with ThreadPoolExecutor(len(sources)) as pool:
+        futures = {name: pool.submit(fetch) for name, fetch in sources.items()}
+        raw_data = {name: future.result() for name, future in futures.items()}
+    raw_data["market"] = "VN" if collector.market == "VN" else "US"
+    raw_data["prices"] = prices
     logger.info("Data collection complete - %d ticker(s) collected.", len(prices))
     return raw_data
 

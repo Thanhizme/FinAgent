@@ -10,10 +10,14 @@ Sources:
   - Intraday data        : yfinance (Section 5)
 """
 
+import json
 import os
 import re
+import threading
 import time
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from io import StringIO
 from pathlib import Path
 
@@ -23,22 +27,39 @@ import yfinance as yf
 import requests
 from dotenv import load_dotenv
 
-try:
-    from vnstock.api.quote import Quote as VnQuote
-except Exception:  # pragma: no cover - optional dependency
-    VnQuote = None
-
-try:
-    from vnstock import Finance as VnFinance
-except Exception:  # pragma: no cover - optional dependency
-    VnFinance = None
-
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
 RAW_DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
 RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# Requests spend their time waiting, so a few at once save most of it. More would
+# risk being rate limited.
+MAX_REQUESTS = 6
+PROFILE_CACHE = RAW_DATA_DIR / "company_profiles.json"
+PROFILE_MAX_AGE = 7 * 24 * 3600
+# vnstock limits requests per minute and may end the process above that limit.
+_VNSTOCK_LOCK = threading.Lock()
+
+
+@lru_cache(maxsize=1)
+def _vnstock() -> tuple:
+    """Return vnstock's (Quote, Finance), or None for what is not installed.
+
+    Loaded on first use: importing the package takes many seconds and only
+    Vietnamese stocks need it.
+    """
+    try:
+        from vnstock.api.quote import Quote
+    except Exception:  # pragma: no cover - optional dependency
+        Quote = None
+    try:
+        from vnstock import Finance
+    except Exception:  # pragma: no cover - optional dependency
+        Finance = None
+    return Quote, Finance
+
 
 class DataCollector:
     """
@@ -460,6 +481,8 @@ class DataCollector:
         self.market       = market.upper()
         self.news_api_key = os.getenv("NEWS_API_KEY")
         self.fred_api_key = os.getenv("FRED_API_KEY")
+        self._macro_lock  = threading.Lock()
+        self._macro_df    = None
         logger.info("DataCollector initialised | tickers=%s | market=%s | %s to %s",
                     self.tickers, self.market, self.start_date, self.end_date)
 
@@ -467,6 +490,35 @@ class DataCollector:
     def _yf_end(self) -> str:
         """Yahoo excludes its end date, so ask for one day more than requested."""
         return (pd.Timestamp(self.end_date) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+
+    def _download(self, symbols: list[str]) -> dict[str, pd.DataFrame]:
+        """Download daily bars for several Yahoo symbols in one batch, keyed by symbol.
+
+        Symbols without data are asked for once more on their own, then left out.
+        """
+        symbols = list(dict.fromkeys(symbols))
+        frames: dict[str, pd.DataFrame] = {}
+
+        def download(group: list[str]) -> None:
+            try:
+                raw = yf.download(group, start=self.start_date, end=self._yf_end, auto_adjust=True,
+                                  progress=False, group_by="ticker")
+            except Exception as e:
+                logger.error("Download failed for %s: %s", ", ".join(group), e)
+                return
+            if raw is None or raw.empty:
+                return
+            for symbol in set(raw.columns.get_level_values(0)) & set(group):
+                # A batch shares one calendar: drop the days this symbol did not trade.
+                bars = raw[symbol].dropna(how="all")
+                if not bars.empty:
+                    frames[symbol] = self._flatten(bars)
+
+        download(symbols)
+        if len(symbols) > 1:
+            for symbol in [s for s in symbols if s not in frames]:
+                download([symbol])
+        return frames
 
     def _yf_symbol(self, ticker: str) -> str:
         """Normalize local ticker to provider symbol for yfinance."""
@@ -493,38 +545,23 @@ class DataCollector:
         close_series = []
         used_components = []
 
-        for ticker in self._VN_BENCHMARK_PROXY_COMPONENTS:
-            symbol = self._yf_symbol(ticker)
-            try:
-                raw = yf.download(
-                    symbol,
-                    start=self.start_date,
-                    end=self._yf_end,
-                    auto_adjust=True,
-                    progress=False,
-                )
-                if raw is None or raw.empty:
-                    continue
-
-                flat = self._flatten(raw)
-                if "date" not in flat.columns or "close" not in flat.columns:
-                    continue
-
-                s = (
-                    flat[["date", "close"]]
-                    .dropna(subset=["close"])
-                    .drop_duplicates(subset=["date"])
-                    .set_index("date")["close"]
-                    .sort_index()
-                    .rename(ticker)
-                )
-                if s.empty:
-                    continue
-
-                close_series.append(s)
-                used_components.append(ticker)
-            except Exception as e:
-                logger.warning("Proxy component fetch failed for %s (%s): %s", ticker, symbol, e)
+        symbols = {ticker: self._yf_symbol(ticker) for ticker in self._VN_BENCHMARK_PROXY_COMPONENTS}
+        frames = self._download(list(symbols.values()))
+        for ticker, symbol in symbols.items():
+            if symbol not in frames:
+                continue
+            s = (
+                frames[symbol][["date", "close"]]
+                .dropna(subset=["close"])
+                .drop_duplicates(subset=["date"])
+                .set_index("date")["close"]
+                .sort_index()
+                .rename(ticker)
+            )
+            if s.empty:
+                continue
+            close_series.append(s)
+            used_components.append(ticker)
 
         if not close_series:
             return pd.DataFrame()
@@ -554,13 +591,15 @@ class DataCollector:
 
     def _fetch_vnindex_official(self) -> pd.DataFrame:
         """Fetch VNINDEX EOD from vnstock (VCI source) as the primary VN benchmark."""
+        VnQuote, _ = _vnstock()
         if VnQuote is None:
             logger.warning("vnstock not available; skip official VNINDEX fetch.")
             return pd.DataFrame()
 
         try:
-            quote = VnQuote(symbol="VNINDEX", source="VCI")
-            raw = quote.history(start=self.start_date, end=self.end_date, interval="1D")
+            with _VNSTOCK_LOCK:
+                quote = VnQuote(symbol="VNINDEX", source="VCI")
+                raw = quote.history(start=self.start_date, end=self.end_date, interval="1D")
             if raw is None or raw.empty:
                 return pd.DataFrame()
 
@@ -818,31 +857,25 @@ class DataCollector:
         """
         Schema (price_df): date, ticker, open, high, low, close, adj_close, volume
         """
+        logger.info("Fetching price data for %s ...", ", ".join(self.tickers))
+        symbols = {ticker: self._yf_symbol(ticker) for ticker in self.tickers}
+        frames = self._download(list(symbols.values()))
         data_map = {}
-        for ticker in self.tickers:
-            symbol = self._yf_symbol(ticker)
-            logger.info("Fetching price data for %s (symbol=%s) ...", ticker, symbol)
-            for attempt in range(1, 4):
-                try:
-                    raw = yf.download(symbol, start=self.start_date, end=self._yf_end,
-                                      auto_adjust=True, progress=False)
-                    if raw is not None and not raw.empty:
-                        df = self._flatten(raw)
-                        df.insert(1, "ticker", ticker)
-                        df["adj_close"] = df["close"]
-                        df = self._enforce_schema(df, self._SCHEMA_PRICE).sort_values("date").reset_index(drop=True)
-                        df = self._validate_df(df, f"{ticker}_price")
-                        data_map[ticker] = df
-                        self._save_csv(df, f"{ticker}_prices.csv")
-                        logger.info("Fetched %d rows for %s.", len(df), ticker)
-                    else:
-                        logger.warning("No price data for %s.", ticker)
-                    break
-                except Exception as e:
-                    logger.error("Attempt %d/3 failed for %s: %s", attempt, ticker, e)
-                    if attempt < 3:
-                        time.sleep(3)
+        for ticker, symbol in symbols.items():
+            if symbol not in frames:
+                logger.warning("No price data for %s.", ticker)
+                continue
+            data_map[ticker] = self._price_frame(frames[symbol], ticker, self._SCHEMA_PRICE, f"{ticker}_price")
+            self._save_csv(data_map[ticker], f"{ticker}_prices.csv")
+            logger.info("Fetched %d rows for %s.", len(data_map[ticker]), ticker)
         return data_map
+
+    def _price_frame(self, bars: pd.DataFrame, ticker: str, schema: list[str], name: str) -> pd.DataFrame:
+        df = bars.copy()
+        df.insert(1, "ticker", ticker)
+        df["adj_close"] = df["close"]
+        df = self._enforce_schema(df, schema).sort_values("date").reset_index(drop=True)
+        return self._validate_df(df, name)
 
     def fetch_benchmark(self):
         """
@@ -857,11 +890,9 @@ class DataCollector:
         for symbol in self._benchmark_candidates():
             logger.info("Fetching benchmark %s for market=%s ...", symbol, self.market)
             try:
-                raw = yf.download(symbol, start=self.start_date, end=self._yf_end,
-                                  auto_adjust=True, progress=False)
-                if raw is None or raw.empty:
+                df = self._download([symbol]).get(symbol)
+                if df is None:
                     continue
-                df = self._flatten(raw)
                 df.insert(1, "ticker", symbol)
                 df = self._enforce_schema(df, self._SCHEMA_BENCHMARK)
                 df = df.sort_values("date").reset_index(drop=True)
@@ -892,25 +923,50 @@ class DataCollector:
             logger.warning("No peers resolved.")
             return {}
         logger.info("Fetching peer data for: %s ...", peers)
+        symbols = {ticker: self._yf_symbol(ticker) for ticker in peers}
+        frames = self._download(list(symbols.values()))
         peer_map = {}
-        for ticker in peers:
-            try:
-                symbol = self._yf_symbol(ticker)
-                raw = yf.download(symbol, start=self.start_date, end=self._yf_end,
-                                  auto_adjust=True, progress=False)
-                if raw is None or raw.empty:
-                    continue
-                df = self._flatten(raw)
-                df.insert(1, "ticker", ticker)
-                df["adj_close"] = df["close"]
-                df = self._enforce_schema(df, self._SCHEMA_PEER).sort_values("date").reset_index(drop=True)
-                df = self._validate_df(df, f"{ticker}_peer")
-                peer_map[ticker] = df
-                self._save_csv(df, f"peer_{ticker}.csv")
-                logger.info("Fetched %d rows for peer %s.", len(df), ticker)
-            except Exception as e:
-                logger.error("Failed peer %s: %s", ticker, e)
+        for ticker, symbol in symbols.items():
+            if symbol not in frames:
+                continue
+            peer_map[ticker] = self._price_frame(frames[symbol], ticker, self._SCHEMA_PEER, f"{ticker}_peer")
+            self._save_csv(peer_map[ticker], f"peer_{ticker}.csv")
+            logger.info("Fetched %d rows for peer %s.", len(peer_map[ticker]), ticker)
         return peer_map
+
+    @staticmethod
+    def _company_profiles(tickers: list[str]) -> dict[str, dict]:
+        """Sector and market cap by ticker. Kept for a week, because each one is a request."""
+        try:
+            stored = json.loads(PROFILE_CACHE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            stored = {}
+        if not isinstance(stored, dict):
+            stored = {}
+        now = time.time()
+
+        def fetch(ticker: str) -> dict | None:
+            try:
+                info = yf.Ticker(ticker).info or {}
+            except Exception as e:
+                logger.debug("No profile for %s: %s", ticker, e)
+                return None
+            if not info.get("sector"):
+                return None
+            return {"sector": info["sector"], "marketCap": info.get("marketCap"), "fetched": now}
+
+        missing = [t for t in tickers if now - stored.get(t, {}).get("fetched", 0) > PROFILE_MAX_AGE]
+        if missing:
+            with ThreadPoolExecutor(MAX_REQUESTS) as pool:
+                fetched = {t: p for t, p in zip(missing, pool.map(fetch, missing)) if p}
+            if fetched:
+                stored.update(fetched)
+                try:
+                    PROFILE_CACHE.write_text(json.dumps(stored, indent=1), encoding="utf-8")
+                except OSError as e:
+                    logger.warning("Could not store company profiles: %s", e)
+        # An outdated profile is still a better guess than none.
+        return {t: stored[t] for t in tickers if t in stored}
 
     def _market_cap_bucket(self, market_cap):
         if market_cap is None or pd.isna(market_cap):
@@ -934,12 +990,11 @@ class DataCollector:
             return fallback
 
         try:
-            p_info = yf.Ticker(primary).info or {}
-            p_sector = p_info.get("sector")
-            p_cap = p_info.get("marketCap")
-            p_bucket = self._market_cap_bucket(p_cap)
-            if not p_sector:
+            profile = self._company_profiles([primary]).get(primary)
+            if not profile:
                 return fallback
+            p_cap = profile["marketCap"]
+            p_bucket = self._market_cap_bucket(p_cap)
 
             candidates = set(self._PEER_MAP.keys())
             for vals in self._PEER_MAP.values():
@@ -950,16 +1005,11 @@ class DataCollector:
             candidates.discard(primary)
 
             scored = []
-            for candidate in sorted(candidates):
-                try:
-                    info = yf.Ticker(candidate).info or {}
-                    c_sector = info.get("sector")
-                    c_cap = info.get("marketCap")
-                    c_bucket = self._market_cap_bucket(c_cap)
-                    if c_sector == p_sector and c_bucket == p_bucket and c_cap is not None and p_cap is not None:
-                        scored.append((abs(float(c_cap) - float(p_cap)), candidate))
-                except Exception:
-                    continue
+            for candidate, other in self._company_profiles(sorted(candidates)).items():
+                c_cap = other["marketCap"]
+                same = other["sector"] == profile["sector"] and self._market_cap_bucket(c_cap) == p_bucket
+                if same and c_cap is not None and p_cap is not None:
+                    scored.append((abs(float(c_cap) - float(p_cap)), candidate))
 
             dynamic = [ticker for _, ticker in sorted(scored, key=lambda x: x[0])][:1]
             if not dynamic:
@@ -1023,14 +1073,16 @@ class DataCollector:
         return out
 
     def _build_fundamental_from_vnstock(self, ticker: str, info: dict | None = None, dividend_value: float | None = None) -> pd.DataFrame:
+        _, VnFinance = _vnstock()
         if VnFinance is None:
             return pd.DataFrame()
 
         try:
-            fin = VnFinance(source="VCI", symbol=ticker, period="quarter", get_all=False, show_log=False)
-            income = fin.income_statement()
-            balance = fin.balance_sheet()
-            cash_flow = fin.cash_flow()
+            with _VNSTOCK_LOCK:
+                fin = VnFinance(source="VCI", symbol=ticker, period="quarter", get_all=False, show_log=False)
+                income = fin.income_statement()
+                balance = fin.balance_sheet()
+                cash_flow = fin.cash_flow()
         except Exception as e:
             logger.warning("vnstock fundamental fetch failed for %s: %s", ticker, e)
             return pd.DataFrame()
@@ -1180,79 +1232,85 @@ class DataCollector:
         return merged
 
     def fetch_financial_statements(self):
-        result = {}
-        macro_df = None
+        def fetch(ticker: str) -> pd.DataFrame | None:
+            try:
+                return self._fetch_statements(ticker)
+            except Exception as e:
+                logger.error("Failed financial statements for %s: %s", ticker, e)
+                return None
+
+        with ThreadPoolExecutor(MAX_REQUESTS) as pool:
+            frames = dict(zip(self.tickers, pool.map(fetch, self.tickers)))
+        return {ticker: df for ticker, df in frames.items() if df is not None}
+
+    def _fetch_statements(self, ticker: str) -> pd.DataFrame | None:
+        symbol = self._yf_symbol(ticker)
+        logger.info("Fetching financial statements for %s (symbol=%s) ...", ticker, symbol)
+        t = yf.Ticker(symbol)
+        income = t.quarterly_financials
+        balance = t.quarterly_balance_sheet
+        cash_flow = t.quarterly_cashflow
+        income_annual = t.income_stmt
+        info = t.info
+        dividend_value = self._resolve_dividend_value(ticker_obj=t, info=info)
+        df_yf = self._build_fundamental(
+            income,
+            balance,
+            cash_flow,
+            info,
+            ticker,
+            dividend_value=dividend_value,
+            income_annual=income_annual,
+        )
+
+        df_vn = pd.DataFrame()
+        if ticker in self._VN_TICKERS:
+            logger.info("Applying VN fundamental fallback order for %s: yfinance -> vnstock -> merge", ticker)
+            df_vn = self._build_fundamental_from_vnstock(ticker=ticker, info=info, dividend_value=dividend_value)
+
+        df = self._merge_fundamental_frames(df_yf, df_vn)
+        if df.empty:
+            # Funds and ETFs publish no statements; their prices are still useful.
+            logger.warning("No financial statements for %s.", ticker)
+            return None
         
-        for ticker in self.tickers:
-            symbol = self._yf_symbol(ticker)
-            logger.info("Fetching financial statements for %s (symbol=%s) ...", ticker, symbol)
-            t = yf.Ticker(symbol)
-            income = t.quarterly_financials
-            balance = t.quarterly_balance_sheet
-            cash_flow = t.quarterly_cashflow
-            income_annual = t.income_stmt
-            info = t.info
-            dividend_value = self._resolve_dividend_value(ticker_obj=t, info=info)
-            df_yf = self._build_fundamental(
-                income,
-                balance,
-                cash_flow,
-                info,
-                ticker,
-                dividend_value=dividend_value,
-                income_annual=income_annual,
-            )
+        # Merge macro data for risk_free_rate
+        try:
+            macro_df = self.fetch_macro_indicators()
+        except Exception as e:
+            logger.warning("Failed to fetch macro indicators: %s", e)
+            macro_df = None
 
-            df_vn = pd.DataFrame()
-            if ticker in self._VN_TICKERS:
-                logger.info("Applying VN fundamental fallback order for %s: yfinance -> vnstock -> merge", ticker)
-                df_vn = self._build_fundamental_from_vnstock(ticker=ticker, info=info, dividend_value=dividend_value)
+        if macro_df is not None and not macro_df.empty:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+            macro_subset = macro_df[["date", "fed_funds_rate"]].copy()
+            macro_subset = macro_subset.rename(columns={"fed_funds_rate": "risk_free_rate"})
+            df = df.merge(macro_subset, on="date", how="left", suffixes=("", "_macro"))
+            df["risk_free_rate"] = df["risk_free_rate"].fillna(df.get("risk_free_rate_macro"))
+            df = df.drop(columns=[c for c in df.columns if c.endswith("_macro")], errors="ignore")
+        
+        # Fill missing risk_free_rate and market_risk_premium with defaults
+        if "risk_free_rate" not in df.columns or df["risk_free_rate"].isna().all():
+            df["risk_free_rate"] = 0.045
+        else:
+            df["risk_free_rate"] = df["risk_free_rate"].fillna(0.045)
+        
+        if "market_risk_premium" not in df.columns or df["market_risk_premium"].isna().all():
+            df["market_risk_premium"] = 0.055
+        else:
+            df["market_risk_premium"] = df["market_risk_premium"].fillna(0.055)
+        
+        for column, key in (
+            ("industry", "industry"),
+            ("price_currency", "currency"),
+            ("statement_currency", "financialCurrency"),
+        ):
+            df[column] = info.get(key)
 
-            df = self._merge_fundamental_frames(df_yf, df_vn)
-            if df.empty:
-                # Funds and ETFs publish no statements; their prices are still useful.
-                logger.warning("No financial statements for %s.", ticker)
-                continue
-            
-            # Merge macro data for risk_free_rate
-            if macro_df is None or macro_df.empty:
-                try:
-                    macro_df = self.fetch_macro_indicators()
-                except Exception as e:
-                    logger.warning("Failed to fetch macro indicators: %s", e)
-                    macro_df = pd.DataFrame()
-            
-            if macro_df is not None and not macro_df.empty:
-                df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
-                macro_subset = macro_df[["date", "fed_funds_rate"]].copy()
-                macro_subset = macro_subset.rename(columns={"fed_funds_rate": "risk_free_rate"})
-                df = df.merge(macro_subset, on="date", how="left", suffixes=("", "_macro"))
-                df["risk_free_rate"] = df["risk_free_rate"].fillna(df.get("risk_free_rate_macro"))
-                df = df.drop(columns=[c for c in df.columns if c.endswith("_macro")], errors="ignore")
-            
-            # Fill missing risk_free_rate and market_risk_premium with defaults
-            if "risk_free_rate" not in df.columns or df["risk_free_rate"].isna().all():
-                df["risk_free_rate"] = 0.045
-            else:
-                df["risk_free_rate"] = df["risk_free_rate"].fillna(0.045)
-            
-            if "market_risk_premium" not in df.columns or df["market_risk_premium"].isna().all():
-                df["market_risk_premium"] = 0.055
-            else:
-                df["market_risk_premium"] = df["market_risk_premium"].fillna(0.055)
-            
-            for column, key in (
-                ("industry", "industry"),
-                ("price_currency", "currency"),
-                ("statement_currency", "financialCurrency"),
-            ):
-                df[column] = info.get(key)
-
-            df = self._normalize_fundamental_schema(df)
-            df = self._validate_df(df, f"{ticker}_fundamental")
-            result[ticker] = df
-            self._save_csv(df, f"{ticker}_fundamental.csv")
-        return result
+        df = self._normalize_fundamental_schema(df)
+        df = self._validate_df(df, f"{ticker}_fundamental")
+        self._save_csv(df, f"{ticker}_fundamental.csv")
+        return df
 
     def _build_fundamental(
         self,
@@ -1506,6 +1564,13 @@ class DataCollector:
         return pd.DataFrame(rows).sort_values("date").reset_index(drop=True)
 
     def fetch_macro_indicators(self):
+        """Macro series in wide format, downloaded once per collector: statements need them too."""
+        with self._macro_lock:
+            if self._macro_df is None or self._macro_df.empty:
+                self._macro_df = self._load_macro_indicators()
+            return self._macro_df.copy()
+
+    def _load_macro_indicators(self):
         """
         Schema (macro_df_wide): date, fed_funds_rate, us_10y_yield, us_cpi, dxy, gold_price, oil_price
         """
@@ -1653,92 +1718,52 @@ class DataCollector:
                 logger.error("Failed IMF growth fetch %s: %s", country_code, e)
                 return pd.DataFrame()
 
-        def _fetch_vn_macro_integrated() -> list[pd.DataFrame]:
-            """Integration entry for VN macro sourcing.
+        def _us_gdp_growth() -> pd.DataFrame:
+            df = _fetch_fred_series("A191RL1Q225SBEA", "us_gdp_growth")
+            if df.empty:
+                logger.warning("FRED us_gdp_growth unavailable; using IMF NGDP_RPCH/USA fallback.")
+                df = _fetch_imf_country_growth("USA", "us_gdp_growth")
+            return df
 
-            vnstock v4 does not currently expose GDP/CPI/FDI macro endpoints directly,
-            so this function keeps vnstock integration capability while using
-            World Bank series as dependable fallback for missing VN macro fields.
-            """
-            vn_frames = []
+        def _world_growth() -> pd.DataFrame:
+            df = _fetch_imf_world_growth()
+            if df.empty:
+                logger.warning("IMF world aggregate unavailable; using World Bank world GDP growth fallback.")
+                df = _fetch_wb_series("WLD", "NY.GDP.MKTP.KD.ZG", "imf_global_growth")
+            return df
 
-            # Keep vnstock integration path active when library is installed.
-            if VnQuote is not None:
-                try:
-                    _ = VnQuote(symbol="VNINDEX", source="VCI")
-                    logger.info("vnstock integration active for VN market data routing.")
-                except Exception as e:
-                    logger.warning("vnstock integration check failed: %s", e)
-
-            # Vietnam macro fields from World Bank (annual frequency).
-            wb_vn_map = {
-                "vn_gdp_growth": "NY.GDP.MKTP.KD.ZG",
-                "vn_interest_rate": "FR.INR.LEND",
-                "vn_fdi_inflow": "BX.KLT.DINV.CD.WD",
-                "vn_cpi": "FP.CPI.TOTL.ZG",
-                "vn_unemployment": "SL.UEM.TOTL.ZS",
-            }
-            for col, indicator in wb_vn_map.items():
-                df = _fetch_wb_series("VN", indicator, col)
-                if not df.empty:
-                    vn_frames.append(df)
-
-            return vn_frames
-
-        fred_indicators = {
-            "fed_funds_rate": "FEDFUNDS",
-            "us_10y_yield": "DGS10",  
-            "us_cpi": "CPIAUCSL",
-            "us_gdp_growth": "A191RL1Q225SBEA",
-        }
-
-        for name, series_id in fred_indicators.items():
-            df = _fetch_fred_series(series_id, name)
-            if not df.empty:
-                data_frames.append(df)
-
-        has_us_gdp = any("us_gdp_growth" in df.columns and df["us_gdp_growth"].notna().any() for df in data_frames)
-        if not has_us_gdp:
-            logger.warning("FRED us_gdp_growth unavailable; using IMF NGDP_RPCH/USA fallback.")
-            us_gdp_imf = _fetch_imf_country_growth("USA", "us_gdp_growth")
-            if not us_gdp_imf.empty:
-                data_frames.append(us_gdp_imf)
-
-        imf_df = _fetch_imf_world_growth()
-        if not imf_df.empty:
-            data_frames.append(imf_df)
-        else:
-            logger.warning("IMF world aggregate unavailable; using World Bank world GDP growth fallback.")
-            wb_world_growth = _fetch_wb_series("WLD", "NY.GDP.MKTP.KD.ZG", "imf_global_growth")
-            if not wb_world_growth.empty:
-                data_frames.append(wb_world_growth)
-
+        tasks = [
+            (_fetch_fred_series, "FEDFUNDS", "fed_funds_rate"),
+            (_fetch_fred_series, "DGS10", "us_10y_yield"),
+            (_fetch_fred_series, "CPIAUCSL", "us_cpi"),
+            (_us_gdp_growth,),
+            (_world_growth,),
+            (_fetch_wb_series, "US", "BX.KLT.DINV.CD.WD", "us_fdi_inflow"),
+            (_fetch_wb_series, "VN", "NY.GDP.MKTP.KD.ZG", "vn_gdp_growth"),
+            (_fetch_wb_series, "VN", "FR.INR.LEND", "vn_interest_rate"),
+            (_fetch_wb_series, "VN", "BX.KLT.DINV.CD.WD", "vn_fdi_inflow"),
+            (_fetch_wb_series, "VN", "FP.CPI.TOTL.ZG", "vn_cpi"),
+            (_fetch_wb_series, "VN", "SL.UEM.TOTL.ZS", "vn_unemployment"),
+        ]
         yf_indicators = {
-            "dxy": "DX-Y.NYB",       
-            "gold_price": "GC=F",    
+            "dxy": "DX-Y.NYB",
+            "gold_price": "GC=F",
             "oil_price": "CL=F",
             "fx_rate": "USDVND=X",
         }
-
+        logger.info("Fetching %d macro series ...", len(tasks) + len(yf_indicators))
+        with ThreadPoolExecutor(MAX_REQUESTS) as pool:
+            futures = [pool.submit(*task) for task in tasks]
+            markets = self._download(list(yf_indicators.values()))
+            data_frames = [f.result() for f in futures]
+        data_frames = [df for df in data_frames if not df.empty]
         for name, symbol in yf_indicators.items():
-            logger.info("Fetching macro from yfinance: %s (%s) ...", name, symbol)
-            try:
-                raw = yf.download(symbol, start=self.start_date, end=self._yf_end, auto_adjust=True, progress=False)
-                if raw is not None and not raw.empty:
-                    df = self._flatten(raw)
-                    df = df[["date", "close"]].rename(columns={"close": name})
-                    df["date"] = pd.to_datetime(df["date"]) 
-                    df.set_index("date", inplace=True)
-                    data_frames.append(df)
-            except Exception as e:
-                logger.error("Failed yfinance macro %s: %s", name, e)
-
-        us_fdi_df = _fetch_wb_series("US", "BX.KLT.DINV.CD.WD", "us_fdi_inflow")
-        if not us_fdi_df.empty:
-            data_frames.append(us_fdi_df)
-            logger.info("US FDI inflow fetched from World Bank: %d annual rows.", len(us_fdi_df))
-
-        data_frames.extend(_fetch_vn_macro_integrated())
+            if symbol not in markets:
+                logger.error("Failed yfinance macro %s.", name)
+                continue
+            df = markets[symbol][["date", "close"]].rename(columns={"close": name})
+            df["date"] = pd.to_datetime(df["date"])
+            data_frames.append(df.set_index("date"))
 
         if not data_frames:
             logger.warning("No macro data fetched.")

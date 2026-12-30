@@ -298,6 +298,10 @@ everything to `data/raw/` as CSV files.
 | `fetch_news(query)`            | `news_<TICKER>.csv`        | Relevance-filtered news from NewsAPI, one row per article |
 | `fetch_intraday()`             | `intraday_<TICKER>.csv`    | Optional short-term 5-minute OHLCV                        |
 
+**Requests:** prices are downloaded in one batch and the independent sources run side by side,
+with at most six company requests at a time. Sector and market cap, used to pick peers, are kept
+for a week in `data/raw/company_profiles.json`. `vnstock` is only loaded for Vietnamese stocks.
+
 **News relevance filtering:**  
 Short or ambiguous tickers (e.g. `V` for Visa) are automatically expanded to
 their full company names using `_NEWS_ENTITY_ALIASES`. Each article is checked
