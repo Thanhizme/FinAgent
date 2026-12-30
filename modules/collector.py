@@ -1206,6 +1206,10 @@ class DataCollector:
                 df_vn = self._build_fundamental_from_vnstock(ticker=ticker, info=info, dividend_value=dividend_value)
 
             df = self._merge_fundamental_frames(df_yf, df_vn)
+            if df.empty:
+                # Funds and ETFs publish no statements; their prices are still useful.
+                logger.warning("No financial statements for %s.", ticker)
+                continue
             
             # Merge macro data for risk_free_rate
             if macro_df is None or macro_df.empty:
