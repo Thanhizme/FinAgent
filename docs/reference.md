@@ -221,6 +221,7 @@ Generated files are exported to `data/processed/visualization/` as both HTML and
 | `data/quant_outputs/signals/` | `quant_strategy.py`: Buy, Sell or Hold signals |
 | `data/quant_outputs/backtests/` | `backtester.py`: equity curve, trade log and metrics |
 | `data/quant_outputs/portfolio/` | `portfolio.py`: weights and portfolio results |
+| `data/quant_outputs/risk/` | `risk_manager.py`: exposure, equity and metrics after the risk rules |
 
 ## Sample data
 
