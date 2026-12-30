@@ -3,8 +3,8 @@
 import streamlit as st
 
 from finagent.dashboard import components as ui
-from finagent.dashboard import theme
-from finagent.dashboard.views import ai_analysis, compare, data_manager, market_context, overview, stock
+from finagent.dashboard import data, theme
+from finagent.dashboard.views import ai_analysis, compare, data_manager, market_context, overview, stock, strategies
 
 st.set_page_config(page_title="FinAgent", page_icon=":material/monitoring:", layout="wide")
 theme.inject_css()
@@ -23,6 +23,9 @@ PAGES = {
         st.Page(data_manager.render, title="Data", icon=":material/database:", url_path="data"),
     ],
 }
+if not data.is_demo():
+    PAGES["Workspace"].append(
+        st.Page(strategies.render, title="Strategies", icon=":material/experiment:", url_path="strategies"))
 
 st.logo(str(theme.LOGO), size="large")
 st.session_state["stock_page"] = PAGES["Markets"][1]
