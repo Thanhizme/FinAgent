@@ -69,6 +69,11 @@ h3 {{ font-size: 1.1rem !important; padding-top: 0.75rem !important; }}
     padding: 0.05rem 0.6rem; margin-right: 0.4rem; font-size: 0.8rem; color: {MUTED};
 }}
 @media (max-width: 640px) {{
+    /* Two cards per row, so the charts start within one or two screens. */
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {{ gap: 0.6rem; }}
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has([data-testid="stMetric"]) {{
+        min-width: calc(50% - 0.3rem); flex: 1 1 calc(50% - 0.3rem);
+    }}
     /* Wide charts scroll inside their card instead of squeezing their labels. */
     [class*="st-key-card_wide"] {{ overflow-x: auto; }}
     [class*="st-key-card_wide"] :is([data-testid="stElementContainer"], [data-testid="stFullScreenFrame"],

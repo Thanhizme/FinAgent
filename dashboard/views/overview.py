@@ -28,7 +28,7 @@ def _change_color(value: float) -> str:
 
 def render() -> None:
     markets = [m for m in universe.SECTORS if data.loaded_tickers(m)]
-    ui.page_header("Overview", "Every stock in your workspace at a glance")
+    ui.page_header("Overview", "Compare US and Vietnamese stocks on price, risk, fundamentals and valuation")
     if not markets:
         ui.empty_workspace()
         return
@@ -55,7 +55,7 @@ def render() -> None:
             "1D": closes.iloc[-1] / closes.iloc[-2] - 1,
             **{k: v for k, v in analytics.trailing_returns(closes).items() if k in ("1W", "1M", "YTD", "1Y")},
             "Trend (3M)": analytics.slice_period(closes, "3M").round(2).tolist(),
-            "52W position": (closes.iloc[-1] - low) / (high - low) if high > low else None,
+            "52W position": (closes.iloc[-1] - low) / (high - low) * 100 if high > low else None,
             "RSI 14": pd.to_numeric(frame.get("rsi_14"), errors="coerce").iloc[-1] if "rsi_14" in frame else None,
             "Volatility (60D)": closes.pct_change().tail(60).std() * analytics.TRADING_DAYS ** 0.5,
             "Updated": closes.index[-1],
@@ -78,9 +78,9 @@ def render() -> None:
     best, worst = table.loc[table["1D"].idxmax()], table.loc[table["1D"].idxmin()]
     ui.metric_row([
         index_card,
-        ("Stocks rising today", f"{(table['1D'] > 0).sum()} of {len(table)}"),
-        ("Best today", best["Ticker"], None, f.signed_percent(best["1D"], 2)),
-        ("Weakest today", worst["Ticker"], None, f.signed_percent(worst["1D"], 2)),
+        ("Up last session", f"{(table['1D'] > 0).sum()} of {len(table)}"),
+        ("Best last session", best["Ticker"], None, f.signed_percent(best["1D"], 2)),
+        ("Worst last session", worst["Ticker"], None, f.signed_percent(worst["1D"], 2)),
     ])
     if table["Updated"].nunique() > 1:
         st.caption("Stocks were last updated on different days. The Updated column shows each date.")
@@ -144,6 +144,7 @@ def _show(styled, table: pd.DataFrame, key: str, columns: dict):
     return st.dataframe(
         styled, key=f"{key}_{hash(tuple(table['Ticker']))}", on_select="rerun", selection_mode="single-row",
         hide_index=True, width="stretch", column_config=columns,
+        placeholder=f.MISSING,
         height=36 * (len(table) + 1) + 2 if len(table) < 18 else 640,
     )
 
@@ -166,16 +167,17 @@ def _price_table(table: pd.DataFrame, symbol: str, market: str):
     table = table[["Ticker", "Sector", "Close", *changes, "Trend (3M)", "52W position", "RSI 14",
                    "Volatility (60D)", "Updated"]]
     styled = table.style.format(
-        {"Close": lambda v: f.price(v, symbol), **dict.fromkeys(changes, f.signed_percent)}
+        {"Close": lambda v: f.price(v, symbol), **dict.fromkeys(changes, f.signed_percent),
+         "Volatility (60D)": f.percent}
     ).map(_change_color, subset=changes)
     return _show(
         styled, table, f"overview_table_{market}", {
             "Trend (3M)": st.column_config.LineChartColumn(color=theme.ACCENT, width="small"),
             "52W position": st.column_config.ProgressColumn(
-                format="percent", min_value=0.0, max_value=1.0, color=theme.ACCENT,
+                format="%.0f%%", min_value=0, max_value=100, color=theme.ACCENT,
                 help="0% is the 52-week low, 100% the 52-week high."),
             "RSI 14": st.column_config.NumberColumn(format="%.0f"),
-            "Volatility (60D)": st.column_config.NumberColumn(format="percent", help="Annualised, last 60 sessions."),
+            "Volatility (60D)": st.column_config.NumberColumn(help="Annualised, last 60 sessions."),
             "Updated": st.column_config.DateColumn(format="DD MMM YYYY"),
         },
     )

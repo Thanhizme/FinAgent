@@ -1,5 +1,7 @@
 """FinAgent dashboard entry point. Run with ``streamlit run web_app.py``."""
 
+from pathlib import Path
+
 import streamlit as st
 
 from dashboard import components as ui
@@ -24,7 +26,9 @@ PAGES = {
     ],
 }
 
+st.logo(str(Path(__file__).with_name("dashboard") / "logo.svg"), size="large")
 st.session_state["stock_page"] = PAGES["Markets"][1]
 page = st.navigation(PAGES)
+st.sidebar.caption("Built by Phạm Quang Tiến Thành · [Code on GitHub](https://github.com/Thanhizme/FinAgent)")
 ui.sample_notice()
 page.run()
