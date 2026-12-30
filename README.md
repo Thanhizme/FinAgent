@@ -118,8 +118,13 @@ Command line options, modules, file formats and data sources are in the [referen
 To host your own copy for free on [Streamlit Community Cloud](https://share.streamlit.io), create an app from
 this repository with `demo/app.py` as the main file. It needs no secrets.
 
+## About
+
+Designed and built by Phạm Quang Tiến Thành: the data pipeline, the quant extension, the dashboard and the
+AI analysis. It started as a group project for the course IT Application in Banking and Finance (2026), where
+my teammates gave feedback and taught me the finance behind it.
+
 ## License
 
 Released under the [MIT License](LICENSE). Market data belongs to its providers and is included for
-demonstration only. Built for the course IT Application in Banking and Finance, 2026. For education only:
-nothing here is financial advice.
+demonstration only. For education only: nothing here is financial advice.
