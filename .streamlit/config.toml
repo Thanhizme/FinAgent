@@ -1,15 +1,19 @@
 [theme]
 base = "dark"
-primaryColor = "#338ced"
-backgroundColor = "#0e1014"
-secondaryBackgroundColor = "#16181d"
-textColor = "#efefef"
-borderColor = "#272a31"
-baseRadius = "0.6rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, Segoe UI, Arial, sans-serif"
+baseFontSize = 15
+primaryColor = "#4a9bf5"
+backgroundColor = "#0b0d12"
+secondaryBackgroundColor = "#14171e"
+textColor = "#e8eaed"
+borderColor = "#232833"
+linkColor = "#6aaefc"
+baseRadius = "0.55rem"
 showWidgetBorder = true
 
 [theme.sidebar]
-backgroundColor = "#121419"
+backgroundColor = "#0f1218"
+borderColor = "#1e222b"
 
 [client]
 toolbarMode = "minimal"
