@@ -34,14 +34,15 @@ def treemap(table: pd.DataFrame, change: str, symbol: str) -> go.Figure | None:
                     pad=dict(t=22, l=2, r=2, b=2)),
         text=[""] * len(sectors) + [f.signed_percent(v) for v in known[change]],
         customdata=[""] * len(sectors) + [
-            f"{n or t}<br>{f.signed_percent(v, 2)}<br>Market value {f.compact(c, symbol)}"
+            f"{n or t}<br>{f.signed_percent(v, 2)}<br>Market cap {f.compact(c, symbol)}"
             for t, n, v, c in zip(known["Ticker"], known["Name"], known[change], known["market_cap"])],
         texttemplate="<b>%{label}</b><br>%{text}", hovertemplate="%{customdata}<extra></extra>",
         textfont=dict(color="#ffffff", size=14), textposition="middle center", tiling=dict(pad=2),
         pathbar=dict(visible=False),
+        # Text that would become too small to read is left out; a tap shows it.
         root=dict(color=theme.SURFACE),
     ))
-    return theme.style(fig, 400, margin=dict(l=0, r=0, t=0, b=0))
+    return theme.style(fig, 400, margin=dict(l=0, r=0, t=0, b=0), uniformtext=dict(minsize=11, mode="hide"))
 
 
 def index_line(lines: pd.DataFrame, name: str) -> go.Figure:

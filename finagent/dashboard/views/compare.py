@@ -59,7 +59,7 @@ def render() -> None:
     if len(full) < 3:
         st.warning("These tickers share too few trading days. Reload them together on the Data page.")
         return
-    a, b, c = st.columns([2.4, 1.1, 1.8], vertical_alignment="bottom")
+    a, b, c = st.columns([2.7, 1.1, 1.4], vertical_alignment="bottom")
     period = a.segmented_control("Period", ["1M", "3M", "6M", "YTD", "1Y", "All"], required=True,
                                  **ui.kept("compare_period", "1Y"))
     rf = b.number_input("Risk-free rate (%)", 0.0, 20.0, step=0.25,
@@ -145,7 +145,7 @@ def _selection() -> tuple[str, list[str]]:
     loaded = {m: data.loaded_tickers(m) for m in universe.SECTORS}
     first_market = "US" if loaded["US"] or not loaded["VN"] else "VN"
     ui.remember("compare_market", first_market)
-    left, right = st.columns([1, 4])
+    left, right = st.columns([1.3, 4])
     market = left.selectbox("Market", list(universe.SECTORS), key="compare_market", on_change=ui.save,
                             args=("compare_market",), format_func=universe.MARKET_NAMES.get)
     key = f"compare_tickers_{market}"

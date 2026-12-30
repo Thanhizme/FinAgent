@@ -23,6 +23,7 @@ from finagent.analysis import analytics, point_in_time
 logger = logging.getLogger(__name__)
 
 APP_DIR, PROCESSED_DIR, RAW_DIR, SAMPLE_DIR = paths.ROOT, paths.PROCESSED, paths.RAW, paths.SAMPLE
+WATCHLIST = paths.WORKSPACE / "processed" / "watchlist.json"
 SHARED_FILES = ("benchmark", "industry", "macro", "news")
 # Starting assumptions of the DCF model. CAPM inputs are in percent, the rest are rates.
 RISK_FREE, EQUITY_PREMIUM = 4.5, 5.5
@@ -51,7 +52,7 @@ def using_sample() -> bool:
     return is_demo() or not _tickers_in(PROCESSED_DIR)
 
 
-def _folder() -> Path:
+def folder() -> Path:
     return SAMPLE_DIR if using_sample() else PROCESSED_DIR
 
 
@@ -69,7 +70,7 @@ def _names_in(path: str, modified: float) -> list[str]:
 
 def _path(name: str) -> Path:
     """File of ``name``: the sample's in the demo, or else one fetched for a visitor."""
-    path = _folder() / f"{name}_processed.csv"
+    path = folder() / f"{name}_processed.csv"
     return _fetched_dir() / path.name if is_demo() and not path.exists() else path
 
 
@@ -82,6 +83,25 @@ def _load(name: str) -> pd.DataFrame | None:
     except (pd.errors.EmptyDataError, pd.errors.ParserError):
         return None
     return None if frame.empty else frame
+
+
+def watchlist() -> list[str]:
+    """Stocks marked with a star. A demo visitor's list lasts as long as the visit."""
+    if is_demo():
+        return st.session_state.get("watchlist", [])
+    try:
+        return [str(t) for t in json.loads(WATCHLIST.read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def watch(ticker: str, wanted: bool) -> None:
+    tickers = sorted({*watchlist(), ticker} if wanted else {*watchlist()} - {ticker})
+    if is_demo():
+        st.session_state["watchlist"] = tickers
+        return
+    WATCHLIST.parent.mkdir(parents=True, exist_ok=True)
+    WATCHLIST.write_text(json.dumps(tickers), encoding="utf-8")
 
 
 def as_of() -> date | None:
@@ -151,7 +171,7 @@ def version(ticker: str) -> tuple:
     """Chosen day and modification times of a ticker's files, to tell fresh results from stale ones."""
     paths = (_path(f"{ticker}{suffix}") for suffix in ("", "_fundamental"))
     day = (as_of(),) if as_of() else ()
-    return str(_folder()), *day, *(p.stat().st_mtime for p in paths if p.exists())
+    return *day, *(p.stat().st_mtime for p in paths if p.exists())
 
 
 def prices(ticker: str) -> pd.DataFrame | None:
@@ -341,7 +361,7 @@ def _is_peer_only(ticker: str) -> bool:
 
 def loaded_tickers(market: str | None = None) -> list[str]:
     """Tickers the user loaded, without the peers the pipeline fetches on its own."""
-    tickers = _tickers_in(_folder())
+    tickers = _tickers_in(folder())
     if not using_sample():
         tickers = [t for t in tickers if not _is_peer_only(t)]
     if is_demo():

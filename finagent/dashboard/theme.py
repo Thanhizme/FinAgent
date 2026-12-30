@@ -119,7 +119,7 @@ h3 {{ font-size: 1.05rem !important; padding: 1rem 0 0.1rem !important; letter-s
 .fa-up {{ color: {UP_TEXT}; }}
 .fa-down {{ color: {DOWN_TEXT}; }}
 .fa-flat {{ color: {MUTED}; }}
-.fa-strip {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 1px;
+.fa-strip {{ display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); gap: 1px;
     background: {BORDER}; border: 1px solid {BORDER}; border-radius: 0.6rem; overflow: hidden; }}
 .fa-cell {{ background: {SURFACE}; padding: 0.7rem 0.95rem; min-width: 0; }}
 .fa-cell span {{ display: block; color: {MUTED}; font-size: 0.78rem; white-space: nowrap; overflow: hidden;
@@ -163,7 +163,19 @@ h3 {{ font-size: 1.05rem !important; padding: 1rem 0 0.1rem !important; letter-s
 .fa-news small {{ color: {MUTED}; }}
 .fa-foot {{ color: {MUTED}; font-size: 0.78rem; line-height: 1.5; }}
 .fa-foot a {{ color: {ACCENT_TEXT}; text-decoration: none; }}
+@media (max-width: 1250px) {{
+    .fa-strip {{ grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); }}
+    /* Heatmaps and movers need the whole width before their text collides. */
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :is(.st-key-card_wide_compare_monthly,
+        .st-key-card_overview_movers)) {{ flex-wrap: wrap; }}
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(:is(.st-key-card_wide_compare_monthly,
+        .st-key-card_wide_compare_trailing, .st-key-card_overview_movers, .st-key-card_overview_index)) {{
+        min-width: 100%;
+    }}
+}}
 @media (max-width: 640px) {{
+    /* The chart buttons would cover the legend, and pinching does their job. */
+    .modebar {{ display: none !important; }}
     .block-container {{ padding: 3.4rem 0.9rem 2.5rem; }}
     .fa-strip {{ grid-template-columns: repeat(2, 1fr); }}
     .fa-cell:last-child:nth-child(odd) {{ grid-column: 1 / -1; }}

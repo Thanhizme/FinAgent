@@ -27,6 +27,19 @@ def macro_line(macro: pd.DataFrame, column: str, label: str, suffix: str) -> go.
     return theme.style(fig, 180, margin=dict(l=8, r=8, t=8, b=8))
 
 
+def macro_bars(yearly: pd.Series, label: str, suffix: str) -> go.Figure:
+    """One bar a year, for figures that are only published once a year."""
+    fig = go.Figure(go.Bar(
+        x=yearly.index.astype(str), y=yearly, marker=dict(color=theme.ACCENT, cornerradius=4),
+        text=[f"{v:,.2f}{suffix}" for v in yearly], textposition="outside", cliponaxis=False,
+        textfont=dict(color=theme.INK), hovertemplate=f"%{{x}}<br>{label} %{{y:,.2f}}{suffix}<extra></extra>",
+    ))
+    top, bottom = max(yearly.max(), 0), min(yearly.min(), 0)
+    fig.update_yaxes(range=[bottom * 1.25, top * 1.25 or 1], nticks=4)
+    fig.update_xaxes(type="category")
+    return theme.style(fig, 180, margin=dict(l=8, r=8, t=8, b=8), bargap=0.65)
+
+
 def sensitivity_bars(values: pd.DataFrame, labels: dict[str, str]) -> go.Figure | None:
     if values.empty:
         return None
@@ -61,7 +74,7 @@ def sentiment_timeline(news: pd.DataFrame) -> go.Figure | None:
 
 
 def event_bars(news: pd.DataFrame) -> go.Figure | None:
-    counts = news["event_type"].fillna("general").str.replace("_", " ").str.capitalize().replace("M&a", "M&A").value_counts()
+    counts = news.loc[news["event_type"].fillna("general") != "general", "event_type"].str.replace("_", " ").str.capitalize().replace("M&a", "M&A").value_counts()
     if counts.empty:
         return None
     counts = counts.sort_values()

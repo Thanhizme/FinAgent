@@ -9,13 +9,13 @@ from finagent.dashboard import components as ui
 from finagent.dashboard import data, theme, universe
 from finagent.dashboard.charts import context as context_charts
 from finagent.dashboard.charts import risk as risk_charts
-from finagent.analysis import analytics
+from finagent.analysis import analytics, point_in_time
 
 INDICATORS = {
     "US": {
         "fed_funds_rate": ("Fed funds rate", "%"),
         "us_interest_rate": ("US 10-year yield", "%"),
-        "us_cpi": ("US CPI index", ""),
+        "us_inflation": ("US inflation, a year", "%"),
         "us_gdp_growth": ("US GDP growth", "%"),
         "us_fx_rate": ("US dollar index", ""),
         "oil_price": ("Crude oil (USD)", ""),
@@ -29,6 +29,7 @@ INDICATORS = {
         "oil_price": ("Crude oil (USD)", ""),
     },
 }
+YEARLY = {c for c, lag in point_in_time.MACRO_LAG.items() if lag > 365}
 FACTORS = {"oil_price": "pct", "us_fx_rate": "pct", "us_interest_rate": "diff", "vn_fx_rate": "pct"}
 FACTOR_LABELS = {
     "oil_price": "Crude oil", "us_fx_rate": "US dollar index",
@@ -65,6 +66,7 @@ def _macro() -> None:
     region = st.segmented_control("Economy", list(INDICATORS), required=True, label_visibility="collapsed",
                                   format_func=universe.MARKET_NAMES.get, **ui.kept("macro_region", "US"))
     series = INDICATORS[region]
+    macro = macro.assign(us_inflation=_inflation(macro))
     present = [c for c in series if c in macro and macro[c].notna().any()]
     if not present:
         st.info("No indicators were collected for this economy.")
@@ -73,12 +75,19 @@ def _macro() -> None:
         for slot, column in zip(st.columns(3), present[start:start + 3]):
             label, suffix = series[column]
             with slot, st.container(border=True, key=f"card_macro_{region}_{column}"):
-                value, note = _reading(macro.set_index("date")[column].dropna(), suffix)
+                known = macro.set_index("date")[column].dropna()
+                if column in YEARLY:
+                    years = _by_year(known, column)
+                    value, note = f"{years.iloc[-1]:,.2f}{suffix}", f"figure for {years.index[-1]}, published yearly"
+                    fig = context_charts.macro_bars(years, label, suffix)
+                else:
+                    value, note = _reading(known, suffix)
+                    fig = context_charts.macro_line(macro, column, label, suffix)
                 st.html(f"<div class='fa-cell plain'><span>{label}</span><b class='fa-num'>{value}</b>"
                         f"<small>{note}</small></div>")
-                st.plotly_chart(context_charts.macro_line(macro, column, label, suffix), width="stretch", theme=None,
-                                key=f"macro_{region}_{column}", config=ui.PLOT_CONFIG)
-    st.caption("Monthly and yearly series look like steps because they hold their last published value.")
+                st.plotly_chart(fig, width="stretch", theme=None, key=f"macro_{region}_{column}",
+                                config=ui.PLOT_CONFIG)
+    st.caption("A line with steps holds the last published value until the next release.")
 
     with st.expander("Indicator data"):
         st.dataframe(macro[["date", *present]].iloc[::-1].rename(columns={c: series[c][0] for c in present}),
@@ -86,11 +95,12 @@ def _macro() -> None:
 
     pick_ticker, pick_factor = st.columns(2)
     with pick_ticker:
-        ticker = ui.ticker_picker("macro_ticker")
+        ticker = ui.ticker_picker(f"macro_ticker_{region}", market=region)
     if ticker is None:
         return
-    factor = pick_factor.selectbox("Overlay", [c for c in FACTORS if c in macro],
-                                   format_func=FACTOR_LABELS.get, key="macro_overlay")
+    factor = pick_factor.selectbox("Overlay", sorted((c for c in FACTORS if c in macro),
+                                                           key=lambda c: c != "vn_fx_rate" if region == "VN" else 0),
+                                   format_func=FACTOR_LABELS.get, key=f"macro_overlay_{region}")
     if data.prices(ticker) is None:
         st.info(f"{ticker} has no prices up to the chosen day.")
         return
@@ -116,18 +126,36 @@ def _macro() -> None:
             ui.chart_card(f"{ticker} and {FACTOR_LABELS[factor]}, rebased to 100", fig, key="macro_overlay_chart")
 
 
+def _inflation(macro: pd.DataFrame) -> pd.Series:
+    """Change of the US price index over twelve months, in percent."""
+    if "us_cpi" not in macro:
+        return pd.Series(float("nan"), macro.index)
+    index = pd.Series(pd.to_numeric(macro["us_cpi"], errors="coerce").to_numpy(), macro["date"])
+    index = index[~index.index.duplicated(keep="last")].ffill()
+    before = index.reindex(index.index - pd.DateOffset(years=1), method="ffill").to_numpy()
+    return macro["date"].map((index / before - 1) * 100)
+
+
+def _by_year(series: pd.Series, column: str) -> pd.Series:
+    """Yearly figures by the year they describe. On a past day the dates are those of the release."""
+    changes = series[series.diff().fillna(1) != 0]
+    lag = pd.Timedelta(days=point_in_time.MACRO_LAG[column] if data.as_of() else 0)
+    return changes.groupby((changes.index - lag).year).last()
+
+
 def _reading(series: pd.Series, suffix: str) -> tuple[str, str]:
     """Latest value, and what it was before: a year ago for daily series, else the previous figure."""
-    latest = f"{series.iloc[-1]:,.2f}{suffix}"
+    def show(value: float) -> str:
+        return f"{value:,.{0 if abs(value) >= 1000 else 2}f}{suffix}"
+
     changes = series[series.diff().fillna(0) != 0]
     if changes.empty:
-        return latest, f"unchanged since {series.index[0]:%b %Y}"
+        return show(series.iloc[-1]), f"unchanged since {series.index[0]:%b %Y}"
     if len(changes) < len(series) / 4:
-        before = series[:changes.index[-1]].iloc[-2]
-        return latest, f"{before:,.2f}{suffix} until {changes.index[-1]:%b %Y}"
+        return show(series.iloc[-1]), f"{show(series[:changes.index[-1]].iloc[-2])} until {changes.index[-1]:%b %Y}"
     past = series[:series.index[-1] - pd.DateOffset(years=1)]
     place = len(past) - 1 if len(past) else 0
-    return latest, f"{series.iloc[place]:,.2f}{suffix} in {series.index[place]:%b %Y}"
+    return show(series.iloc[-1]), f"{show(series.iloc[place])} in {series.index[place]:%b %Y}"
 
 
 def _news() -> None:
@@ -162,7 +190,10 @@ def _news() -> None:
     with left:
         ui.chart_card("Articles by day and sentiment", context_charts.sentiment_timeline(view), key="news_timeline")
     with right:
-        ui.chart_card("Topics", context_charts.event_bars(view), key="news_events")
+        general = int((view["event_type"].fillna("general") == "general").sum())
+        ui.chart_card("Topics", context_charts.event_bars(view), key="news_events",
+                      empty="None of these headlines matches a topic.",
+                      caption=f"{general} of {len(view)} articles match no topic." if general else None)
 
     st.subheader(f"Headlines ({len(view)})", anchor=False)
     with st.container(border=True, height=560):

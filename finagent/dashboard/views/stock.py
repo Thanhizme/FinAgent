@@ -30,7 +30,13 @@ def render() -> None:
     with header:
         quote, picker = st.columns([2.6, 1], vertical_alignment="top")
     with picker:
-        ticker = ui.ticker_picker(any_listed=demo)
+        choose, star = st.columns([4, 1], vertical_alignment="bottom")
+        with choose:
+            ticker = ui.ticker_picker(any_listed=demo)
+        if ticker:
+            watched = ticker in data.watchlist()
+            star.button("★" if watched else "☆", key="stock_watch", on_click=data.watch, args=(ticker, not watched),
+                        width="stretch", help="Remove from the watchlist" if watched else "Add to the watchlist")
     if ticker is None:
         with quote:
             ui.page_header("Stock", "Price action, risk and fundamentals for one company")
@@ -62,6 +68,7 @@ def render() -> None:
     )
     with technical_tab:
         _technical(symbol, frame, (low, high))
+        _news(ticker)
     with risk_tab:
         _risk(ticker, market, closes)
     with fundamental_tab:
@@ -98,11 +105,11 @@ def _key_figures(ticker: str, market: str, symbol: str, frame: pd.DataFrame,
     rsi = latest.get("rsi_14")
     mood = "" if pd.isna(rsi) else "overbought" if rsi > 70 else "oversold" if rsi < 30 else "neutral"
     ui.stat_strip([
-        ("1 month", f.signed_percent(returns["1M"])),
-        ("Year to date", f.signed_percent(returns["YTD"])),
-        ("1 year", f.signed_percent(returns["1Y"])),
-        ("Market value", f.compact(s["market_cap"], symbol)),
-        ("P/E", f.multiple(s["pe"]), "trailing 12 months"),
+        ("1 month", f.signed_percent(returns["1M"]), None, returns["1M"]),
+        ("Year to date", f.signed_percent(returns["YTD"]), None, returns["YTD"]),
+        ("1 year", f.signed_percent(returns["1Y"]), None, returns["1Y"]),
+        ("Market cap", f.compact(s["market_cap"], symbol)),
+        ("P/E", f.multiple(s["pe"]), _until(ticker)),
         ("RSI 14", f.number(rsi, 0), mood),
         ("Beta, 60 days", f.number(latest.get("beta")), f"to {data.benchmark_name(market)}"),
         ("Volume", f.compact(volume.iloc[-1]),
@@ -114,6 +121,12 @@ def _key_figures(ticker: str, market: str, symbol: str, frame: pd.DataFrame,
                 f"<i title='{place:.0%} of the way from the low to the high'><u style='left:{place:.1%}'></u></i>"
                 f"<span>High <b class='fa-num'>{f.price(high, symbol)}</b></span></div>")
     return low, high
+
+
+def _until(ticker: str) -> str:
+    """Which year of earnings the multiples rest on."""
+    frame = data.fundamentals(ticker)
+    return "no statements" if frame is None else f"year to {frame['date'].iloc[-1]:%b %Y}"
 
 
 def _technical(symbol: str, frame: pd.DataFrame, year_range: tuple[float, float]) -> None:
@@ -163,6 +176,16 @@ def _technical(symbol: str, frame: pd.DataFrame, year_range: tuple[float, float]
             key="stock_indicator_corr", wide=True, table=matrix.round(3),
             caption="Indicators that move together repeat the same information.",
         )
+
+
+def _news(ticker: str) -> None:
+    news = data.news()
+    news = None if news is None else news[news["ticker"] == ticker].sort_values("date", ascending=False).head(5)
+    if news is None or news.empty:
+        return
+    with st.container(border=True, key="card_stock_news"):
+        st.markdown("**Headlines**")
+        ui.headlines(news, summary=False)
 
 
 def _risk(ticker: str, market: str, closes: pd.Series) -> None:
@@ -231,6 +254,10 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
     if statement_symbol != symbol:
         st.info(f"{ticker} reports in {statement_symbol} but trades in {symbol}, so P/B, P/S, FCF yield "
                 "and DCF are hidden instead of mixing the two currencies.")
+    age = (closes.index[-1] - frame["date"].iloc[-1]).days
+    if age > 135:
+        st.caption(f":material/schedule: These statements are {age} days older than the price. A newer quarter has "
+                   "probably been published, but the free source does not have it yet.")
     st.caption(
         f"Latest quarter ends {frame['date'].iloc[-1]:%d %b %Y}. Revenue, margins, ROE and cash "
         "flow in the cards cover the trailing twelve months and need four consecutive quarters."
@@ -238,12 +265,13 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
     ui.short_history_note([ticker])
     ui.metric_row([
         ("Market cap", f.compact(s["market_cap"], symbol)),
-        ("P/E", f.multiple(s["pe"]), "Price to trailing twelve-month earnings."),
+        ("P/E", f.multiple(s["pe"]), "Market cap to trailing twelve-month net income."),
         ("P/B", f.multiple(s["pb"])),
         ("P/S", f.multiple(s["ps"]), "Market cap to trailing twelve-month revenue."),
         ("FCF yield", f.percent(s["fcf_yield"]), "Trailing free cash flow divided by market cap."),
-        ("DCF upside", f.signed_percent(s["dcf_upside"]),
-         "Result of the DCF model tab with its starting assumptions. Change them there."),
+        (f"DCF at {data.DCF_GROWTH:.0%} growth", f.signed_percent(s["dcf_upside"]),
+         f"Estimated value against the price if free cash flow grew {data.DCF_GROWTH:.0%} a year. A fast grower "
+         "looks expensive here. The DCF model tab shows the growth the price assumes."),
     ])
     if pd.isna(s["revenue_growth"]):
         st.caption("Revenue growth is N/A because the source has no figure for the same quarter last year.")
@@ -318,14 +346,17 @@ RATES = ("daily_return", "roe", "roa", "gross_profit_margin", "revenue_growth", 
          "risk_free_rate", "market_risk_premium")
 WORDS = {"payble": "Payables", "COGS": "Cost of goods sold", "eps": "EPS", "roe": "ROE", "roa": "ROA", "pe": "P/E",
          "pb": "P/B", "fcff": "FCFF", "fcfe": "FCFE", "ma20": "MA 20", "ma50": "MA 50", "ma200": "MA 200",
-         "rsi_14": "RSI 14", "cum_return_7": "Return, 7 sessions", "cum_return_30": "Return, 30 sessions"}
+         "rsi_14": "RSI 14", "is_outlier": "Unusual move"}
 
 
 def _readable(table: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Column names and number formats for people. The CSV keeps the original ones."""
-    columns = {}
+    columns, table = {}, table.copy()
     for name in table.columns:
-        label = WORDS.get(name) or name.replace("_", " ").capitalize()
+        if name.startswith("cum_return_"):
+            label = f"Return, {name.rsplit('_', 1)[1]} sessions"
+        else:
+            label = WORDS.get(name) or name.replace("_", " ").capitalize()
         if name == "date":
             columns[name] = st.column_config.DateColumn("Date", format="DD MMM YYYY", pinned=True)
         elif not pd.api.types.is_numeric_dtype(table[name]) or pd.api.types.is_bool_dtype(table[name]):
@@ -333,7 +364,8 @@ def _readable(table: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         elif name in MONEY:
             columns[name] = st.column_config.NumberColumn(label, format="compact")
         elif name in RATES or name.startswith(("cum_return", "volatility")):
-            columns[name] = st.column_config.NumberColumn(label, format="percent")
+            table[name] = table[name] * 100
+            columns[name] = st.column_config.NumberColumn(label, format="%.2f%%")
         else:
             columns[name] = st.column_config.NumberColumn(label, format="%.2f")
     return table, columns
@@ -346,13 +378,14 @@ def _raw_data(ticker: str, frame: pd.DataFrame) -> None:
         if table is not None:
             # The pipeline's one-rate estimate would contradict the DCF model tab.
             table = table.drop(columns=[c for c in table if c.startswith("dcf_")])
-        heading, action = st.columns([5, 1], vertical_alignment="bottom")
-        heading.subheader(label, anchor=False)
+        # The button sits next to the heading: on the right, the table's own toolbar would cover it.
+        heading = st.container(horizontal=True, vertical_alignment="center")
+        heading.markdown(f"**{label}**", width="content")
         if table is None:
             st.info("No data available.")
             continue
-        action.download_button("Download CSV", table.to_csv(index=False).encode("utf-8"),
-                               f"{ticker}_{suffix}.csv", "text/csv", width="stretch",
+        heading.download_button("Download CSV", table.to_csv(index=False).encode("utf-8"),
+                               f"{ticker}_{suffix}.csv", "text/csv", icon=":material/download:",
                                key=f"download_{suffix}")
         shown, columns = _readable(table.drop(columns="ticker", errors="ignore").iloc[::-1])
         st.dataframe(shown, width="stretch", height=min(36 * (len(shown) + 1) + 2, 420), hide_index=True,

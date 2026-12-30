@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import textwrap
 from datetime import date, timedelta
 
 import pandas as pd
@@ -55,9 +56,12 @@ def stat_strip(items: list[tuple]) -> None:
     for item in items:
         label, value, note, change = (*item, None, None)[:4]
         small = f"<small class='{direction(change)}'>{html.escape(str(note))}</small>" if note else ""
+        # Without a note, the figure itself is the change.
+        tone = f" {direction(change)}" if change is not None and not note else ""
         cells.append(f"<div class='fa-cell'><span title='{html.escape(label, quote=True)}'>{html.escape(label)}</span>"
-                     f"<b class='fa-num{' long' if len(str(value)) > 14 else ''}'>{html.escape(str(value))}</b>{small}</div>")
-    st.html(f"<div class='fa-strip'>{''.join(cells)}</div>")
+                     f"<b class='fa-num{tone}{' long' if len(str(value)) > 14 else ''}'>{html.escape(str(value))}</b>{small}</div>")
+    half = -(-len(items) // 2) if len(items) > 4 else len(items)
+    st.html(f"<div class='fa-strip' style='--wide:{len(items)};--narrow:{half}'>{''.join(cells)}</div>")
 
 
 def direction(change: float | None) -> str:
@@ -109,8 +113,10 @@ def share_link(name: str, tickers: list[str]) -> None:
     """Keep the page address in step with the page, so that it can be copied and sent."""
     value = ",".join(tickers)
     st.session_state[f"_link_{name}"] = value
-    if value:
+    if value and st.query_params.get(name) != value:
         st.query_params[name] = value
+    elif value:
+        return
     else:
         st.query_params.pop(name, None)
 
@@ -252,6 +258,9 @@ def as_of_picker() -> None:
         day = pd.to_datetime(asked, format="%Y-%m-%d", errors="coerce")
         if pd.notna(day):
             st.session_state["as_of_input"] = day.date()
+        if pd.isna(day) or not first <= day.date() <= last:
+            st.session_state["_asof_note"] = (f"The link asks for {asked[:20]}. The data covers {first:%d %b %Y} to "
+                                              f"{last:%d %b %Y}, so the nearest day is shown.")
     remember("as_of_input", last)
     chosen = st.session_state["as_of_input"] or last
     st.session_state["as_of_input"] = min(max(chosen, first), last)
@@ -276,6 +285,8 @@ def as_of_picker() -> None:
 
 def as_of_notice() -> None:
     """Say on every page that later data is hidden, and what that means."""
+    if note := st.session_state.pop("_asof_note", None):
+        st.warning(html.escape(note))
     day = data.as_of()
     if day:
         st.info(f"**As of {day:%d %b %Y}.** Later data is hidden. Statements count as public "
@@ -320,7 +331,8 @@ def headlines(news: pd.DataFrame, summary: bool = True) -> None:
     for item in news.itertuples():
         source = "" if pd.isna(item.source) else f" · {item.source}"
         mood = {"positive": "fa-up", "negative": "fa-down"}.get(item.sentiment, "fa-flat")
-        text = "" if not summary or pd.isna(item.summary) else f"<br><small>{html.escape(str(item.summary)[:220])}</small>"
+        text = "" if not summary or pd.isna(item.summary) else \
+            f"<br><small>{html.escape(textwrap.shorten(str(item.summary), 220, placeholder=' …'))}</small>"
         rows.append(f"<div class='fa-news'><b>{html.escape(str(item.headline))}</b><br><small>"
                     f"<span class='fa-tag'>{html.escape(str(item.ticker))}</span>{item.date:%d %b %Y}"
                     f"{html.escape(source)} · <span class='{mood}'>{html.escape(str(item.sentiment).capitalize())}</span>"
@@ -371,17 +383,24 @@ def stock_search() -> None:
     st.selectbox("Find a stock", options, index=None, placeholder="Find a stock", key="stock_search",
                  on_change=remember_choice, format_func=stock_label, label_visibility="collapsed")
     if ticker := st.session_state.pop("_search_open", None):
-        st.session_state["active_ticker"] = ticker
-        save("active_ticker")
-        st.switch_page(st.session_state["stock_page"])
+        open_stock(ticker)
 
 
-def ticker_picker(key: str = "active_ticker", any_listed: bool = False) -> str | None:
+def open_stock(ticker: str) -> None:
+    """Go to the stock page. The address is complete from the start, so that Back leaves it again."""
+    st.session_state["active_ticker"] = ticker
+    save("active_ticker")
+    day = data.as_of()
+    st.switch_page(st.session_state["stock_page"],
+                   query_params={"ticker": ticker, **({"asof": day.isoformat()} if day else {})})
+
+
+def ticker_picker(key: str = "active_ticker", any_listed: bool = False, market: str | None = None) -> str | None:
     """Single-ticker selector shared by the pages that analyse one stock.
 
     ``any_listed`` also offers stocks that the demo can fetch.
     """
-    options = data.loaded_tickers()
+    options = data.loaded_tickers(market)
     if not options:
         return None
     if any_listed:
