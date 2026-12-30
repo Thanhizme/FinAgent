@@ -18,7 +18,7 @@ it with the button on the page. Or go straight to:
 
 | Overview | Stock |
 | --- | --- |
-| ![Overview table with filters](docs/images/overview.png) | ![Candlestick chart with moving averages](docs/images/stock.png) |
+| ![Market overview with movers and a heatmap by sector](docs/images/overview.png) | ![Candlestick chart with moving averages](docs/images/stock.png) |
 | **DCF model** | **AI analysis** |
 | ![DCF model with sensitivity table](docs/images/dcf.png) | ![AI analysis of Apple](docs/images/ai.png) |
 
