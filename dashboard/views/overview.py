@@ -80,7 +80,9 @@ def render() -> None:
     ).map(_change_color, subset=changes)
     st.caption("Select a row to open that stock.")
     choice = st.dataframe(
-        styled, key=f"overview_table_{market}", on_select="rerun", selection_mode="single-row", hide_index=True, width="stretch", height=36 * (len(table) + 1) + 2 if len(table) < 18 else 640,
+        styled, key=f"overview_table_{market}", on_select="rerun", selection_mode="single-row",
+        hide_index=True, width="stretch",
+        height=36 * (len(table) + 1) + 2 if len(table) < 18 else 640,
         column_config={
             "Trend (3M)": st.column_config.LineChartColumn(color=theme.ACCENT, width="small"),
             "52W position": st.column_config.ProgressColumn(
