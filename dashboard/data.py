@@ -20,6 +20,9 @@ PROCESSED_DIR = APP_DIR / "data" / "processed" / "processed_data"
 RAW_DIR = APP_DIR / "data" / "raw"
 SAMPLE_DIR = APP_DIR / "data" / "sample"
 SHARED_FILES = ("benchmark", "industry", "macro", "news")
+# Starting assumptions of the DCF model. CAPM inputs are in percent, the rest are rates.
+RISK_FREE, EQUITY_PREMIUM = 4.5, 5.5
+DCF_GROWTH, DCF_TERMINAL, DCF_YEARS = 0.05, 0.025, 5
 
 
 @st.cache_data(show_spinner=False, max_entries=256)
@@ -78,14 +81,56 @@ def fundamentals(ticker: str) -> pd.DataFrame | None:
 
 
 def snapshot(ticker: str) -> dict[str, float]:
-    """Latest fundamentals, without the measures that mislead for financial firms."""
+    """Latest fundamentals, without the measures that mislead for financial firms.
+
+    The DCF figures come from the model on the stock page with its starting assumptions,
+    so every page shows the same estimate.
+    """
     result = analytics.fundamental_snapshot(fundamentals(ticker))
     if universe.is_financial(ticker, industry_of(ticker)):
         # Deposits and lending run through debt, interest and operating cash flow.
         for key in ("current_ratio", "debt_to_equity", "interest_coverage", "cash_conversion_cycle",
-                    "fcf_ttm", "fcfe_ttm", "fcf_yield", "dcf_price", "dcf_upside"):
+                    "fcf_ttm", "fcfe_ttm", "fcf_yield"):
             result[key] = float("nan")
+    result["dcf_price"], result["dcf_upside"] = _dcf_estimate(ticker, result)
     return result
+
+
+def dcf_shares(snapshot: dict[str, float], price: float) -> float:
+    return snapshot["shares"] if snapshot["shares"] > 0 else snapshot["market_cap"] / price
+
+
+def dcf_beta(ticker: str) -> float:
+    """Beta over the whole history, pulled a third towards 1 (Blume adjustment).
+
+    The 60-session beta on the stock page is too noisy to set a long-term discount rate.
+    """
+    frame, index = prices(ticker), benchmark(universe.market_of(ticker))
+    if frame is None or index is None:
+        return 1.0
+    closes = analytics.close_series(frame)
+    aligned = analytics.align_benchmark(analytics.close_series(index), closes.index).dropna()
+    beta = analytics.relative_metrics(closes, aligned)["beta"]
+    return 1.0 if pd.isna(beta) else 2 / 3 * beta + 1 / 3
+
+
+def dcf_discount(beta: float) -> float:
+    """CAPM rate in percent, rounded to the slider step and kept inside its range."""
+    return min(max(round((RISK_FREE + beta * EQUITY_PREMIUM) * 4) / 4, 6.0), 20.0)
+
+
+def _dcf_estimate(ticker: str, snapshot: dict[str, float]) -> tuple[float, float]:
+    frame, symbol = prices(ticker), universe.currency_symbol(universe.market_of(ticker))
+    if frame is None or not snapshot["fcf_ttm"] > 0 or statement_symbol(ticker, symbol) != symbol:
+        return float("nan"), float("nan")
+    price = analytics.close_series(frame).iloc[-1]
+    shares = dcf_shares(snapshot, price)
+    if not shares > 0:
+        return float("nan"), float("nan")
+    value = analytics.discounted_cash_flows(
+        snapshot["fcf_ttm"], DCF_GROWTH, DCF_TERMINAL, dcf_discount(dcf_beta(ticker)) / 100, DCF_YEARS,
+    ).sum() / shares
+    return value, value / price - 1
 
 
 def analysis_fundamentals(ticker: str) -> pd.DataFrame | None:

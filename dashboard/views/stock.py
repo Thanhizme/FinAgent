@@ -188,7 +188,7 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
         ("P/S", f.multiple(s["ps"]), "Market cap to trailing twelve-month revenue."),
         ("FCF yield", f.percent(s["fcf_yield"]), "Trailing free cash flow divided by market cap."),
         ("DCF upside", f.signed_percent(s["dcf_upside"]),
-         "FCFE model from the pipeline. Very sensitive to its growth and discount-rate assumptions."),
+         "Result of the DCF model tab with its starting assumptions. Change them there."),
     ])
     if pd.isna(s["revenue_growth"]):
         st.caption("Revenue growth is N/A because the source has no figure for the same quarter last year.")
@@ -252,6 +252,9 @@ def _raw_data(ticker: str, frame: pd.DataFrame) -> None:
     statements = data.fundamentals(ticker)
     for label, table, suffix in (("Prices and indicators", frame, "prices"),
                                  ("Quarterly fundamentals", statements, "fundamentals")):
+        if table is not None:
+            # The pipeline's one-rate estimate would contradict the DCF model tab.
+            table = table.drop(columns=[c for c in table if c.startswith("dcf_")])
         heading, action = st.columns([5, 1], vertical_alignment="bottom")
         heading.subheader(label, anchor=False)
         if table is None:

@@ -10,8 +10,6 @@ from dashboard import data, formatting as f, universe
 from dashboard.charts import fundamentals as fundamental_charts
 from modules import analytics
 
-# Percent. Same values as the pipeline's own estimate in DataProcessor.calc_dcf_valuation.
-RISK_FREE, EQUITY_PREMIUM = 4.5, 5.5
 BASES = {"Free cash flow": "fcf_ttm", "FCFE (adds new borrowing)": "fcfe_ttm"}
 GROWTH_STEPS, DISCOUNT_STEPS = (-4, -2, 0, 2, 4), (-2, -1, 0, 1, 2)
 
@@ -19,18 +17,15 @@ GROWTH_STEPS, DISCOUNT_STEPS = (-4, -2, 0, 2, 4), (-2, -1, 0, 1, 2)
 def render(ticker: str, symbol: str, closes: pd.Series) -> None:
     price = closes.iloc[-1]
     s = data.snapshot(ticker)
-    shares = s["shares"] if s["shares"] > 0 else s["market_cap"] / price
+    shares = data.dcf_shares(s, price)
     bases = {label: s[key] for label, key in BASES.items() if s[key] > 0}
-    problem = _problem(ticker, symbol, s, shares, bases)
+    problem = _problem(ticker, symbol, s, shares)
     if problem:
         st.info(problem)
         return
 
     keys = {name: f"dcf_{name}_{ticker}" for name in ("base", "growth", "discount", "terminal", "years")}
-    beta = _beta(ticker, closes)
-    # CAPM, rounded to the slider step and kept inside its range.
-    capm = RISK_FREE + beta * EQUITY_PREMIUM
-    default_discount = min(max(round(capm * 4) / 4, 6.0), 20.0)
+    beta = data.dcf_beta(ticker)
 
     def reset() -> None:
         for key in keys.values():
@@ -42,16 +37,18 @@ def render(ticker: str, symbol: str, closes: pd.Series) -> None:
                                **ui.kept(keys["base"], next(iter(bases)), list(bases)),
                                help="Last twelve months. FCFE also counts money borrowed in the year as cash "
                                     "for shareholders, so one large loan can inflate the value.")
-    years = b.segmented_control("Forecast years", [5, 10], required=True, **ui.kept(keys["years"], 5))
+    years = b.segmented_control("Forecast years", [5, 10], required=True, **ui.kept(keys["years"], data.DCF_YEARS))
     c.button("Reset", on_click=reset, width="stretch", key="dcf_reset")
     a, b, c = st.columns(3)
     growth = a.slider("Growth in the forecast years (%)", -10.0, 40.0, step=0.5, format="%.1f",
-                      **ui.kept(keys["growth"], 5.0))
-    discount = b.slider("Discount rate (%)", 6.0, 20.0, step=0.25, **ui.kept(keys["discount"], default_discount),
-                        help=f"Return shareholders require. Starts at {RISK_FREE}% + {beta:.2f} x "
-                             f"{EQUITY_PREMIUM}%, where {beta:.2f} is the beta over all loaded history, "
+                      **ui.kept(keys["growth"], data.DCF_GROWTH * 100))
+    discount = b.slider("Discount rate (%)", 6.0, 20.0, step=0.25,
+                        **ui.kept(keys["discount"], data.dcf_discount(beta)),
+                        help=f"Return shareholders require. Starts at {data.RISK_FREE}% + {beta:.2f} x "
+                             f"{data.EQUITY_PREMIUM}%, where {beta:.2f} is the beta over all loaded history, "
                              "moved a third of the way to 1.")
-    terminal = c.slider("Growth after that (%)", 0.0, 4.0, step=0.25, **ui.kept(keys["terminal"], 2.5),
+    terminal = c.slider("Growth after that (%)", 0.0, 4.0, step=0.25,
+                        **ui.kept(keys["terminal"], data.DCF_TERMINAL * 100),
                         help="Growth for ever. Above the economy's own growth it stops being realistic.")
 
     cash_flow = bases[base]
@@ -82,21 +79,8 @@ def render(ticker: str, symbol: str, closes: pd.Series) -> None:
     with right:
         ui.chart_card("Value per share by period", fundamental_charts.value_by_year(values, symbol), key="dcf_periods",
                       caption="Discounted to today.")
-    st.caption("A model, not a price target. The DCF upside on the Fundamentals tab comes from the pipeline, which "
-               "starts from FCFE and holds one growth rate for ever, so the two differ.")
-
-
-def _beta(ticker: str, closes: pd.Series) -> float:
-    """Beta over the whole history, pulled a third towards 1 (Blume adjustment).
-
-    The 60-session beta on the page is too noisy to set a long-term discount rate.
-    """
-    benchmark = data.benchmark(universe.market_of(ticker))
-    if benchmark is None:
-        return 1.0
-    index = analytics.align_benchmark(analytics.close_series(benchmark), closes.index)
-    beta = analytics.relative_metrics(closes, index.dropna())["beta"]
-    return 1.0 if pd.isna(beta) else 2 / 3 * beta + 1 / 3
+    st.caption("A model, not a price target. Other pages show its result with the starting assumptions, which "
+               "Reset brings back.")
 
 
 def _gap(cash_flow: float, growth: float, terminal: float, discount: float, years: int, market_value: float) -> float:
@@ -106,7 +90,7 @@ def _gap(cash_flow: float, growth: float, terminal: float, discount: float, year
     return flows.sum() / market_value - 1
 
 
-def _problem(ticker: str, symbol: str, s: dict[str, float], shares: float, bases: dict[str, float]) -> str | None:
+def _problem(ticker: str, symbol: str, s: dict[str, float], shares: float) -> str | None:
     """Why the model does not apply to this stock, if it does not."""
     if data.fundamentals(ticker) is None:
         return f"No financial statements were found for {ticker}."
@@ -119,7 +103,7 @@ def _problem(ticker: str, symbol: str, s: dict[str, float], shares: float, bases
                 "against the price.")
     if pd.isna(s["fcf_ttm"]) and pd.isna(s["fcfe_ttm"]):
         return "The model needs cash flow for four consecutive quarters, and the source is missing at least one."
-    if not bases:
+    if not s["fcf_ttm"] > 0:
         return (f"{ticker} had negative free cash flow over the last twelve months "
                 f"({f.compact(s['fcf_ttm'], symbol)}), so growing it forward has no meaning.")
     if not shares > 0:

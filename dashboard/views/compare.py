@@ -292,9 +292,10 @@ def _valuation(tickers, snapshots, full, colors, symbol) -> None:
         "dcf": {t: snapshots[t]["dcf_price"] for t in tickers},
     })
     ui.chart_card("DCF estimate against price", fundamental_charts.price_vs_dcf(dcf, colors),
-                  key="compare_dcf", empty="The pipeline could not produce a valid DCF for these tickers.",
-                  caption="One simple FCFE model for every company. Treat it as a prompt for questions, "
-                          "not a price target. Financial firms are left out.")
+                  key="compare_dcf", empty="The DCF model does not apply to these tickers.",
+                  caption=f"Free cash flow growing {data.DCF_GROWTH:.0%} a year for {data.DCF_YEARS} years, then "
+                          f"{data.DCF_TERMINAL:.1%}, for every company. Change the inputs on a stock's DCF model "
+                          "tab. Left out: financial firms, negative cash flow and missing quarters.")
     st.subheader("Valuation scorecard", anchor=False)
     st.caption("A lower multiple is highlighted as cheaper, which is not the same as better. "
                "DCF has no winner because its result swings with its assumptions.")
