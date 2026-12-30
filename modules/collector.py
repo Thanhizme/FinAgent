@@ -14,6 +14,7 @@ import os
 import re
 import time
 import logging
+from io import StringIO
 from pathlib import Path
 
 import numpy as np
@@ -1510,9 +1511,23 @@ class DataCollector:
         """
         data_frames = []
 
+        def _fetch_fred_public(series_id: str, col_name: str) -> pd.DataFrame:
+            """Read the CSV behind the FRED charts, which needs no API key."""
+            resp = requests.get(
+                "https://fred.stlouisfed.org/graph/fredgraph.csv", timeout=15,
+                params={"id": series_id, "cosd": self.start_date, "coed": self.end_date},
+            )
+            resp.raise_for_status()
+            df = pd.read_csv(StringIO(resp.text), na_values=".")
+            df.columns = ["date", col_name]
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            return df.dropna().set_index("date")
+
         def _fetch_fred_series(series_id: str, col_name: str) -> pd.DataFrame:
             logger.info("Fetching macro from FRED API: %s (%s) ...", col_name, series_id)
             try:
+                if not getattr(self, "fred_api_key", None):
+                    return _fetch_fred_public(series_id, col_name)
                 url = "https://api.stlouisfed.org/fred/series/observations"
                 params = {
                     "series_id": series_id,
