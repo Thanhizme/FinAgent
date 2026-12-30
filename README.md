@@ -37,6 +37,10 @@ it with the button on the page. Or go straight to:
 
 The address of the Stock and Compare pages follows your selection, so you can copy it to share a view.
 
+**Strategy lab.** Write a trading strategy in one short file and compare it with others on the same stocks, days
+and costs: rules, ranking, pairs, machine learning or Bayesian. A strategy that uses future data is rejected.
+It runs on your own computer: `python -m finagent.quant run`. See the [guide](docs/strategies.md).
+
 ## Design decisions
 
 - **Like is compared with like.** Growth is measured against the same quarter a year earlier, and
@@ -115,7 +119,7 @@ web_app.py           Dashboard entry point
 finagent/
   pipeline/          Collect, process and chart the data
   analysis/          Metrics shared by the pages, and the AI analysis
-  quant/             Signals, backtest, portfolio and risk overlay
+  quant/             Strategy lab, signals, backtest, portfolio and risk overlay
   dashboard/         Streamlit pages, charts and theme
   paths.py           Every data folder in one place
 demo/                Public demo: entry point and on-demand loader

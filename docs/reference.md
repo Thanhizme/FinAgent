@@ -249,11 +249,14 @@ Generated files are exported to `data/processed/visualization/` as both HTML and
 
 ## Quant outputs
 
+The stages below run with `main.py`. To write and compare your own strategies, see the [strategy lab](strategies.md).
+
 | Folder | Written by |
 | --- | --- |
 | `data/quant_outputs/signals/` | `quant/strategy.py`: Buy, Sell or Hold signals |
 | `data/quant_outputs/backtests/` | `quant/backtester.py`: equity curve, trade log and metrics |
 | `data/quant_outputs/portfolio/` | `quant/portfolio.py`: weights and portfolio results |
+| `data/quant_outputs/strategies/` | `quant/lab.py`: daily results, weights and summary per strategy |
 | `data/quant_outputs/risk/` | `quant/risk_manager.py`: exposure, equity and metrics after the risk rules |
 
 ## Sample data
