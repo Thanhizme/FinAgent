@@ -12,6 +12,8 @@ from scipy.optimize import minimize
 
 TRADING_DAYS = 252
 QUARTERS_PER_YEAR = 4
+# Smaller opening gaps happen most weeks and say little.
+GAP_THRESHOLD = 0.01
 
 PERIOD_OFFSETS = {
     "1W": pd.DateOffset(weeks=1),
@@ -267,8 +269,8 @@ def resample_ohlcv(frame: pd.DataFrame, timeframe: str) -> pd.DataFrame:
     bars = bars.dropna(subset=["date", "close"]).sort_values("date")
     if timeframe == "Daily":
         return bars.reset_index(drop=True)
-    rule = {"Weekly": "W-FRI", "Monthly": "ME"}[timeframe]
-    return (
+    rule = {"Weekly": "W-FRI", "Monthly": "MS"}[timeframe]
+    grouped = (
         bars.set_index("date")
         .resample(rule)
         .agg({"open": "first", "high": "max", "low": "min", "close": "last",
@@ -276,12 +278,18 @@ def resample_ohlcv(frame: pd.DataFrame, timeframe: str) -> pd.DataFrame:
         .dropna(subset=["close"])
         .reset_index()
     )
+    # A running week is labelled with its latest session, not a Friday still to come.
+    grouped["date"] = grouped["date"].clip(upper=bars["date"].iloc[-1])
+    return grouped
 
 
 def add_indicators(bars: pd.DataFrame) -> pd.DataFrame:
     """Add chart overlays computed on the bars' own timeframe."""
     out = bars.copy()
     close = out["close"]
+    if {"open", "high", "low"}.issubset(out.columns):
+        out["gap_up"] = out["open"] > out["high"].shift(1) * (1 + GAP_THRESHOLD)
+        out["gap_down"] = out["open"] < out["low"].shift(1) * (1 - GAP_THRESHOLD)
     for window in (20, 50, 200):
         out[f"ma{window}"] = close.rolling(window).mean()
     std = close.rolling(20).std()

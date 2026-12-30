@@ -16,8 +16,8 @@ OVERLAYS = {
 EVENTS = {
     "volume_spike": ("Volume spike", "diamond"),
     "sudden_price_movement": ("Sudden move", "star"),
-    "gap_up": ("Gap up", "triangle-up"),
-    "gap_down": ("Gap down", "triangle-down"),
+    "gap_up": ("Gap up over 1%", "triangle-up"),
+    "gap_down": ("Gap down over 1%", "triangle-down"),
 }
 PANELS = ["Volume", "RSI", "MACD"]
 
@@ -54,8 +54,14 @@ def price_chart(
                         fillcolor="rgba(156,160,168,0.08)",
                         hovertemplate="Lower band %{y:,.2f}<extra></extra>", **band)
 
+    # Event names travel with the candle: in a unified tooltip, a sparse marker
+    # trace would also answer for the days next to its own.
+    notes = pd.Series("", index=bars.index)
+    for column in events:
+        if column in bars:
+            notes += bars[column].astype(str).eq("True").map({True: f"{EVENTS[column][0]}<br>", False: ""})
     fig.add_candlestick(
-        x=x, open=bars["open"], high=bars["high"], low=bars["low"], close=bars["close"],
+        hovertext=notes, x=x, open=bars["open"], high=bars["high"], low=bars["low"], close=bars["close"],
         name="Price", showlegend=False,
         increasing=dict(line=dict(color=theme.UP, width=1), fillcolor=theme.UP),
         decreasing=dict(line=dict(color=theme.DOWN, width=1), fillcolor=theme.DOWN),
@@ -77,13 +83,13 @@ def price_chart(
             mode="markers", name=label,
             marker=dict(symbol=symbol, size=9, color=theme.WARNING,
                         line=dict(width=1, color=theme.SURFACE)),
-            hovertemplate=f"{label}<extra></extra>",
+            hoverinfo="skip",
         )
     if year_range:
         for value, label in zip(year_range, ("52-week low", "52-week high")):
             fig.add_hline(y=value, line=dict(color=theme.MUTED, width=1, dash="dot"),
-                          annotation_text=f"{label} {value:,.2f}",
-                          annotation_position="top left",
+                          annotation_text=f"{label}<br>{value:,.2f}",
+                          annotation_position="right", annotation_align="left",
                           annotation_font=dict(size=11, color=theme.MUTED), row=1, col=1)
 
     for row, panel in enumerate(panels, start=2):
@@ -113,6 +119,8 @@ def price_chart(
         fig.update_yaxes(title=dict(text=panel, font=dict(size=11)), nticks=3, row=row, col=1)
 
     theme.style(fig, height=470 + 115 * len(panels), hovermode="x unified", bargap=0.15)
+    if year_range:
+        fig.update_layout(margin_r=95)
     fig.update_xaxes(rangeslider_visible=False, rangebreaks=_closed_days(x) if daily else None)
     return fig
 
