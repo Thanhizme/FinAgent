@@ -10,7 +10,6 @@ from dateutil.relativedelta import relativedelta
 
 from modules.processor import PROCESSED_DATA_DIR
 from modules import (
-    AIAgent,
     Backtester,
     DataCollector,
     DataProcessor,
@@ -38,7 +37,6 @@ _START_DEFAULT = _TODAY - relativedelta(months=30)
 DEFAULT_TICKERS  = ["V"]
 DEFAULT_END      = _YESTERDAY.strftime("%Y-%m-%d")      
 DEFAULT_START    = _START_DEFAULT.strftime("%Y-%m-%d")  
-DEFAULT_PROVIDER = "gemini"
 
 SUGGESTED_TICKERS = [
     "AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "V", "JPM", "META",
@@ -137,17 +135,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_END,
         metavar="YYYY-MM-DD",
         help="Historical data end date (default: yesterday).",
-    )
-    parser.add_argument(
-        "--provider",
-        default=DEFAULT_PROVIDER,
-        choices=["gemini"],
-        help="LLM provider for AI analysis (default: %(default)s).",
-    )
-    parser.add_argument(
-        "--skip-ai",
-        action="store_true",
-        help="Skip the AI analysis stage (useful for offline testing).",
     )
     parser.add_argument(
         "--timeframe",
@@ -514,14 +501,6 @@ def generate_checklist_report(processed_data: dict) -> None:
         logger.info("Review WARN/FAIL rows above. WARNs = column present but all NaN.")
     logger.info(separator)
 
-def run_ai_analysis(processed_data: dict, provider: str) -> dict[str, str]:
-    logger.info("Stage 4: AI Analysis (provider=%s)", provider)
-    agent = AIAgent(provider=provider)
-    reports = {}
-    logger.info("AI analysis complete.")
-    return reports
-
-
 def run_quant_pipeline(tickers: list[str]) -> dict[str, dict]:
     """Run quant extension stages (5-7) with per-stage fault isolation."""
     quant_results: dict[str, dict] = {
@@ -585,7 +564,6 @@ def main() -> None:
     logger.info("FinAgent pipeline starting.")
     logger.info("Tickers : %s", args.tickers)
     logger.info("Period  : %s to %s", args.start, args.end)
-    logger.info("Provider: %s", args.provider)
     logger.info("Charts  : timeframe=%s", args.timeframe)
     logger.info("Quant   : %s", "disabled" if args.skip_quant else "enabled")
 
@@ -593,11 +571,6 @@ def main() -> None:
         raw_data       = run_collection(args.tickers, args.start, args.end)
         processed_data = run_processing(raw_data)
         run_visualisation(processed_data, timeframe=args.timeframe)
-
-        if not args.skip_ai:
-            reports = run_ai_analysis(processed_data, args.provider)
-            for section, content in reports.items():
-                logger.info("[AI] %s:\n%s", section.upper(), content)
 
         generate_checklist_report(processed_data)
 

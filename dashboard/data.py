@@ -254,7 +254,7 @@ def run_pipeline(
     """Run the pipeline in a subprocess, streaming each log line to ``on_line``."""
     command = [
         sys.executable, "-u", "main.py", "--tickers", *tickers,
-        "--start", start.isoformat(), "--end", end.isoformat(), "--skip-ai",
+        "--start", start.isoformat(), "--end", end.isoformat(),
     ]
     process = subprocess.Popen(
         command, cwd=APP_DIR, text=True, encoding="utf-8", errors="replace",
