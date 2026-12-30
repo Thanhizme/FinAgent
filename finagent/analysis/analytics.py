@@ -330,6 +330,9 @@ def market_value(frame: pd.DataFrame, close: float) -> float:
     listed, shares, pe = (float(_numeric(frame, c).iloc[-1]) for c in ("market_cap", "shares_outstanding", "pe"))
     earnings = _numeric(frame, "eps").tail(QUARTERS_PER_YEAR).sum(min_count=QUARTERS_PER_YEAR)
     own = close * shares
+    currencies = {frame[c].iloc[-1] for c in ("price_currency", "statement_currency") if c in frame}
+    if len({c for c in currencies if pd.notna(c)}) > 1:
+        return listed  # The earnings per share say nothing about a price in another currency.
     if own > 0 and pe > 0 and 1.1 < own / listed < 3 and abs(close / pe / earnings - 1) < 0.1:
         return own
     return listed
