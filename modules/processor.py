@@ -16,6 +16,8 @@ PROCESSED_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 ROLLING_BETA_WINDOW = 60
 ROLLING_SHARPE_WINDOW = 252
+QUARTERS_PER_YEAR = 4
+QUARTER_SPAN_TOLERANCE = pd.Timedelta(days=20)
 
 FUNDAMENTAL_EXPORT_COLUMNS = [
     "date", "ticker", "revenue", "gross_profit", "operating_profit", "net_income", "eps",
@@ -512,6 +514,16 @@ class DataProcessor:
         )
         return self
 
+    def _spans_quarters(self, quarters: int) -> pd.Series:
+        """Flag rows whose N-th previous row is really N quarters older.
+
+        Statement history can have missing quarters, so a positional shift alone
+        would silently compare the wrong periods.
+        """
+        dates = pd.to_datetime(self.df['date'], errors='coerce')
+        expected = pd.Timedelta(days=quarters * 365.25 / QUARTERS_PER_YEAR)
+        return (dates - dates.shift(quarters) - expected).abs() <= QUARTER_SPAN_TOLERANCE
+
     def engineer_fundamental_features(
         self,
         news_df: pd.DataFrame | None = None,
@@ -789,9 +801,11 @@ class DataProcessor:
         if 'news_article_count' not in self.df.columns:
             self.df['news_article_count'] = 0
 
-        # --- Revenue growth ---
+        # --- Revenue growth (year over year, same fiscal quarter) ---
         if 'revenue' in self.df.columns:
-            self.df['revenue_growth'] = self.df['revenue'].pct_change()
+            prior_year = self.df['revenue'].shift(QUARTERS_PER_YEAR)
+            comparable = self._spans_quarters(QUARTERS_PER_YEAR) & (prior_year > 0)
+            self.df['revenue_growth'] = (self.df['revenue'] / prior_year - 1).where(comparable)
         else:
             self.df['revenue_growth'] = np.nan
 
