@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from dashboard import theme
+from dashboard.charts.risk import heatmap
+from dashboard.formatting import price
 from modules import analytics
 
 
@@ -147,6 +150,34 @@ def metric_bars(
     theme.style(fig, rows * (80 + 30 * len(tickers)), bargap=0.35, margin=dict(l=8, r=8, t=40, b=8))
     fig.update_annotations(font=dict(color=theme.INK, size=13))
     return fig
+
+
+def dcf_sensitivity(gaps: pd.DataFrame) -> go.Figure:
+    """Value against price for nearby assumptions, with the chosen pair outlined."""
+    limit = float(np.nanmax(np.abs(gaps.to_numpy())))
+    fig = heatmap(gaps, theme.CHANGE_SCALE, min(max(limit, 0.1), 1.0), "+.0%", 90 + 48 * len(gaps),
+                  "Discount rate %{y}, growth %{x}<br>Value against price %{text}<extra></extra>")
+    row, column = len(gaps) // 2, len(gaps.columns) // 2
+    fig.add_shape(type="rect", x0=column - 0.5, x1=column + 0.5, y0=row - 0.5, y1=row + 0.5,
+                  line=dict(color=theme.INK, width=2))
+    fig.update_xaxes(title="Growth in the forecast years")
+    fig.update_yaxes(title="Discount rate")
+    return fig.update_layout(margin_t=56)
+
+
+def value_by_year(values: pd.Series, symbol: str) -> go.Figure:
+    """Where the value comes from: each forecast year, then everything after."""
+    text = [price(v, symbol) for v in values]
+    fig = go.Figure(go.Bar(
+        x=list(values.index), y=values, text=text, textposition="outside", cliponaxis=False,
+        textfont=dict(color=theme.INK), showlegend=False,
+        marker=dict(color=[theme.ACCENT] * (len(values) - 1) + [theme.MUTED], cornerradius=4),
+        customdata=values / values.sum(),
+        hovertemplate="%{x}<br>%{text} per share<br>%{customdata:.0%} of the value<extra></extra>",
+    ))
+    fig.update_xaxes(type="category")
+    fig.update_yaxes(showticklabels=False, showgrid=False, range=[0, values.max() * 1.15])
+    return theme.style(fig, 330, bargap=0.35)
 
 
 def price_vs_dcf(values: pd.DataFrame, colors: dict[str, str]) -> go.Figure | None:

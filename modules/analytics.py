@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize
+from scipy.optimize import brentq, minimize
 
 TRADING_DAYS = 252
 QUARTERS_PER_YEAR = 4
@@ -326,7 +326,7 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
         "revenue_growth", "gross_margin", "operating_margin", "net_margin", "roe", "roa",
         "current_ratio", "debt_to_equity", "interest_coverage", "cash_conversion_cycle",
         "market_cap", "pe", "pb", "ps", "fcf_yield", "dcf_price", "dcf_upside",
-        "revenue_ttm", "net_income_ttm", "fcf_ttm",
+        "revenue_ttm", "net_income_ttm", "fcf_ttm", "fcfe_ttm", "shares",
     ]
     empty = dict.fromkeys(keys, np.nan)
     if frame is None or frame.empty:
@@ -391,7 +391,40 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
         "revenue_ttm": revenue,
         "net_income_ttm": net_income,
         "fcf_ttm": fcf,
+        "fcfe_ttm": ttm(_numeric(data, "fcfe")),
+        "shares": last("shares_outstanding"),
     }
+
+
+def discounted_cash_flows(
+    cash_flow: float, growth: float, terminal_growth: float, discount: float, years: int = 5
+) -> pd.Series:
+    """Present value of each forecast year and of everything after it.
+
+    Cash flow grows at ``growth`` for ``years``, then at ``terminal_growth`` for ever.
+    The sum of the result is the value of the equity.
+    """
+    if discount <= terminal_growth:
+        raise ValueError("The discount rate must exceed terminal growth.")
+    year = np.arange(1, years + 1)
+    flows = cash_flow * (1 + growth) ** year
+    values = pd.Series(flows / (1 + discount) ** year, index=[f"Year {y}" for y in year])
+    terminal = flows[-1] * (1 + terminal_growth) / (discount - terminal_growth)
+    values["Later years"] = terminal / (1 + discount) ** years
+    return values
+
+
+def implied_growth(
+    equity_value: float, cash_flow: float, terminal_growth: float, discount: float, years: int = 5
+) -> float:
+    """Growth over the forecast years that makes the model equal ``equity_value``."""
+    def gap(growth: float) -> float:
+        return discounted_cash_flows(cash_flow, growth, terminal_growth, discount, years).sum() - equity_value
+
+    low, high = -0.9, 3.0
+    if not cash_flow > 0 or not gap(low) < 0 < gap(high):
+        return np.nan
+    return float(brentq(gap, low, high))
 
 
 # (metric, value scoring 0, value scoring 100). Reversed bounds mean lower is better.

@@ -83,8 +83,8 @@ def return_histogram(returns: pd.Series, var_95: float, cvar_95: float) -> go.Fi
     return theme.style(fig, 340, bargap=0.02)
 
 
-def _heatmap(matrix: pd.DataFrame, scale, limit: float, text_format: str, height: int,
-             hover: str) -> go.Figure:
+def heatmap(matrix: pd.DataFrame, scale, limit: float, text_format: str, height: int,
+            hover: str) -> go.Figure:
     fig = go.Figure(go.Heatmap(
         z=matrix.to_numpy(dtype=float), x=list(matrix.columns), y=list(matrix.index),
         colorscale=scale, zmin=-limit, zmax=limit, xgap=2, ygap=2, showscale=False,
@@ -103,8 +103,8 @@ def returns_heatmap(matrix: pd.DataFrame) -> go.Figure:
     values = values[~np.isnan(values)]
     # Cap at the 90th percentile so one extreme month does not wash out the rest.
     limit = float(np.quantile(values, 0.9)) if values.size else 0.1
-    return _heatmap(matrix, theme.CHANGE_SCALE, max(limit, 0.01), "+.1%",
-                    90 + 38 * len(matrix), "%{y} · %{x}<br>%{text}<extra></extra>")
+    return heatmap(matrix, theme.CHANGE_SCALE, max(limit, 0.01), "+.1%",
+                   90 + 38 * len(matrix), "%{y} · %{x}<br>%{text}<extra></extra>")
 
 
 def monthly_table(closes: pd.Series) -> pd.DataFrame:
@@ -119,8 +119,8 @@ def monthly_table(closes: pd.Series) -> pd.DataFrame:
 
 
 def correlation_heatmap(matrix: pd.DataFrame) -> go.Figure:
-    return _heatmap(matrix, theme.CORRELATION_SCALE, 1.0, ".2f", max(440, 110 + 42 * len(matrix)),
-                    "%{y} and %{x}<br>Correlation %{text}<extra></extra>")
+    return heatmap(matrix, theme.CORRELATION_SCALE, 1.0, ".2f", max(440, 110 + 42 * len(matrix)),
+                   "%{y} and %{x}<br>Correlation %{text}<extra></extra>")
 
 
 def risk_return(points: pd.DataFrame, colors: dict[str, str], risk_free_rate: float) -> go.Figure:

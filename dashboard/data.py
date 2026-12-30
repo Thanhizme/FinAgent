@@ -62,7 +62,7 @@ def snapshot(ticker: str) -> dict[str, float]:
     if universe.is_financial(ticker, industry_of(ticker)):
         # Deposits and lending run through debt, interest and operating cash flow.
         for key in ("current_ratio", "debt_to_equity", "interest_coverage", "cash_conversion_cycle",
-                    "fcf_ttm", "fcf_yield", "dcf_price", "dcf_upside"):
+                    "fcf_ttm", "fcfe_ttm", "fcf_yield", "dcf_price", "dcf_upside"):
             result[key] = float("nan")
     return result
 

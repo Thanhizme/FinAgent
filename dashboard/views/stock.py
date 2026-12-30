@@ -10,6 +10,7 @@ from dashboard import data, formatting as f, theme, universe
 from dashboard.charts import fundamentals as fundamental_charts
 from dashboard.charts import risk as risk_charts
 from dashboard.charts import technical
+from dashboard.views import dcf
 from modules import analytics
 
 RANGES = ["1M", "3M", "6M", "YTD", "1Y", "All"]
@@ -52,8 +53,8 @@ def render() -> None:
          f"Sensitivity to {data.benchmark_name(market)} over 60 sessions."),
     ])
 
-    technical_tab, risk_tab, fundamental_tab, data_tab = st.tabs(
-        ["Technical", "Risk & returns", "Fundamentals", "Data"]
+    technical_tab, risk_tab, fundamental_tab, dcf_tab, data_tab = st.tabs(
+        ["Technical", "Risk & returns", "Fundamentals", "DCF model", "Data"]
     )
     with technical_tab:
         _technical(ticker, frame, (low, high))
@@ -61,6 +62,8 @@ def render() -> None:
         _risk(ticker, market, closes)
     with fundamental_tab:
         _fundamentals(ticker, symbol, closes)
+    with dcf_tab:
+        dcf.render(ticker, symbol, closes)
     with data_tab:
         _raw_data(ticker, frame)
 
