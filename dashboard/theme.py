@@ -58,6 +58,8 @@ pio.templates[TEMPLATE] = go.layout.Template(
 _CSS = f"""
 <style>
 .block-container {{ padding: 3rem 2.5rem; max-width: 1480px; }}
+/* Share, star, edit and fork buttons that Streamlit Community Cloud adds. */
+[data-testid="stToolbarActions"] {{ display: none; }}
 h1 {{ font-size: 1.75rem !important; letter-spacing: -0.01em; padding-bottom: 0.1rem !important; }}
 h3 {{ font-size: 1.1rem !important; padding-top: 0.75rem !important; }}
 [data-testid="stMetric"], [class*="st-key-card_"] {{ background: {SURFACE}; }}
