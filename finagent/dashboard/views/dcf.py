@@ -58,10 +58,10 @@ def render(ticker: str, symbol: str, closes: pd.Series) -> None:
     implied = analytics.implied_growth(price * shares, cash_flow, *rates[1:], years)
     ui.metric_row([
         ("Value per share", f.price(value, symbol), f"{base}: {f.compact(cash_flow, symbol)} over twelve months."),
-        ("Against price", f.signed_percent(value / price - 1), f"Last close {f.price(price, symbol)}."),
+        ("Upside to price", f.signed_percent(value / price - 1), f"Last close {f.price(price, symbol)}."),
         ("Growth priced in", f.signed_percent(implied),
          f"Yearly growth over {years} years that would justify today's price, with your other inputs."),
-        ("From later years", f.percent(values.iloc[-1] / value, 0),
+        ("Value from later years", f.percent(values.iloc[-1] / value, 0),
          f"Share of the value earned after year {years}, which rests on the last two sliders."),
     ])
 

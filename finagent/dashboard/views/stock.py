@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+
 import pandas as pd
 import streamlit as st
 
@@ -25,15 +27,18 @@ def render() -> None:
         ui.save("active_ticker")
     elif asked:
         st.warning(f"{asked[0]} from the link is not available here, so another stock is shown.")
-    ticker = ui.ticker_picker(any_listed=demo)
+    with header:
+        quote, picker = st.columns([2.6, 1], vertical_alignment="top")
+    with picker:
+        ticker = ui.ticker_picker(any_listed=demo)
     if ticker is None:
-        with header:
+        with quote:
             ui.page_header("Stock", "Price action, risk and fundamentals for one company")
         ui.empty_workspace()
         return
     ui.share_link("ticker", [ticker])
     if ui.fetch_missing([ticker]):
-        with header:
+        with quote:
             ui.page_header(ticker, "No data for this stock")
         return
 
@@ -41,36 +46,22 @@ def render() -> None:
     symbol = universe.currency_symbol(market)
     frame = data.prices(ticker)
     if frame is None:
+        with quote:
+            ui.page_header(ticker, universe.name_of(ticker) or data.sector_label(ticker))
         st.warning(f"{ticker} has no prices up to {data.as_of():%d %b %Y}. Pick a later day." if data.as_of() else
                    f"The price file for {ticker} is empty. Reload it from the Data page.")
         return
     closes = analytics.close_series(frame)
-    with header:
-        ui.page_header(
-            ticker, f"Daily data to {closes.index[-1]:%d %b %Y}", [market, data.sector_label(ticker)]
-        )
-
-    returns = analytics.trailing_returns(closes)
-    day_change = closes.pct_change().iloc[-1]
-    low, high = analytics.year_range(frame)
-    latest = frame.iloc[-1]
-    ui.metric_row([
-        ("Close", f.price(closes.iloc[-1], symbol), None, f.signed_percent(day_change, 2)),
-        ("1 month", f.signed_percent(returns["1M"])),
-        ("Year to date", f.signed_percent(returns["YTD"])),
-        ("52-week range", f.percent((closes.iloc[-1] - low) / (high - low) if high > low else None, 0),
-         f"Position between the 52-week low ({low:,.2f}) at 0% and high ({high:,.2f}) at 100%."),
-        ("RSI 14", f.number(latest.get("rsi_14"), 0),
-         "Above 70 is often read as overbought, below 30 as oversold."),
-        ("Beta (60D)", f.number(latest.get("beta")),
-         f"Sensitivity to {data.benchmark_name(market)} over 60 sessions."),
-    ])
+    with quote:
+        _quote(ticker, market, symbol, closes)
+    ui.data_notice()
+    low, high = _key_figures(ticker, market, symbol, frame, closes)
 
     technical_tab, risk_tab, fundamental_tab, dcf_tab, data_tab = st.tabs(
-        ["Technical", "Risk & returns", "Fundamentals", "DCF model", "Data"]
+        ["Chart", "Risk & returns", "Fundamentals", "DCF model", "Data"]
     )
     with technical_tab:
-        _technical(ticker, frame, (low, high))
+        _technical(symbol, frame, (low, high))
     with risk_tab:
         _risk(ticker, market, closes)
     with fundamental_tab:
@@ -81,48 +72,97 @@ def render() -> None:
         _raw_data(ticker, frame)
 
 
-def _technical(ticker: str, frame: pd.DataFrame, year_range: tuple[float, float]) -> None:
-    a, b, c = st.columns([2.5, 3.3, 3.4])
-    timeframe = a.segmented_control("Bars", ["Daily", "Weekly", "Monthly"], required=True,
-                                    **ui.kept("stock_bars", "Daily"))
-    period = b.segmented_control("Range", RANGES, required=True, **ui.kept("stock_range", "6M"))
-    marked = c.multiselect("Mark events", list(technical.EVENTS), **ui.kept("stock_events", []),
-                           format_func=lambda c: technical.EVENTS[c][0], disabled=timeframe != "Daily",
-                           placeholder="None", help="Available on daily bars.")
-    d, e, g = st.columns([3.4, 3.2, 2.6], vertical_alignment="bottom")
-    overlays = d.multiselect("Overlays", [*technical.OVERLAYS, "Bollinger Bands"],
-                             **ui.kept("stock_overlays", ["MA 20", "MA 50"]))
-    panels = e.multiselect("Panels", technical.PANELS, **ui.kept("stock_panels", ["Volume", "RSI"]))
-    show_levels = g.toggle("Show 52-week high and low", **ui.kept("stock_levels", False))
+def _quote(ticker: str, market: str, symbol: str, closes: pd.Series) -> None:
+    """Who the company is and what its share costs, before anything else."""
+    price, move = closes.iloc[-1], closes.diff().iloc[-1]
+    change = closes.pct_change().iloc[-1]
+    amount = f"{move:+,.0f}" if symbol == "₫" else f"{move:+,.2f}"
+    name = universe.name_of(ticker)
+    tags = "".join(f"<span class='fa-tag'>{html.escape(t)}</span>"
+                   for t in (universe.MARKET_NAMES[market], data.sector_label(ticker)))
+    st.html(
+        f"<div class='fa-quote'><div><h1>{html.escape(name or ticker)} "
+        f"{f'<span>{html.escape(ticker)}</span>' if name and name != ticker else ''}</h1><div>{tags}</div></div>"
+        f"<div class='fa-price'><b class='fa-num'>{html.escape(f.price(price, symbol))}</b>"
+        f"<span class='fa-num {ui.direction(change)}'>{amount} ({f.signed_percent(change, 2)})</span>"
+        f"<small>Close on {closes.index[-1]:%d %b %Y}</small></div></div>")
 
-    bars = analytics.add_indicators(analytics.resample_ohlcv(frame, timeframe))
-    window = analytics.slice_period(bars.set_index("date"), period).reset_index()
-    events = marked if timeframe == "Daily" else []
-    fig = None
-    if len(window) >= 2:
-        fig = technical.price_chart(window, overlays, panels, events, timeframe == "Daily",
-                                    year_range if show_levels else None)
-    ui.chart_card(f"{ticker} price", fig, key="stock_price",
-                  empty="This range has fewer than two bars. Pick a longer range.")
+
+def _key_figures(ticker: str, market: str, symbol: str, frame: pd.DataFrame,
+                 closes: pd.Series) -> tuple[float, float]:
+    """One strip of figures and the place of the price in its 52-week range."""
+    returns, latest, s = analytics.trailing_returns(closes), frame.iloc[-1], data.snapshot(ticker)
+    low, high = analytics.year_range(frame)
+    volume = pd.to_numeric(frame["volume"], errors="coerce")
+    usual = volume.tail(60).mean()
+    rsi = latest.get("rsi_14")
+    mood = "" if pd.isna(rsi) else "overbought" if rsi > 70 else "oversold" if rsi < 30 else "neutral"
+    ui.stat_strip([
+        ("1 month", f.signed_percent(returns["1M"])),
+        ("Year to date", f.signed_percent(returns["YTD"])),
+        ("1 year", f.signed_percent(returns["1Y"])),
+        ("Market value", f.compact(s["market_cap"], symbol)),
+        ("P/E", f.multiple(s["pe"]), "trailing 12 months"),
+        ("RSI 14", f.number(rsi, 0), mood),
+        ("Beta, 60 days", f.number(latest.get("beta")), f"to {data.benchmark_name(market)}"),
+        ("Volume", f.compact(volume.iloc[-1]),
+         f"{volume.iloc[-1] / usual:.1f}x the usual" if usual > 0 else None),
+    ])
+    if high > low:
+        place = (closes.iloc[-1] - low) / (high - low)
+        st.html(f"<div class='fa-range'><span>52-week low <b class='fa-num'>{f.price(low, symbol)}</b></span>"
+                f"<i title='{place:.0%} of the way from the low to the high'><u style='left:{place:.1%}'></u></i>"
+                f"<span>High <b class='fa-num'>{f.price(high, symbol)}</b></span></div>")
+    return low, high
+
+
+def _technical(symbol: str, frame: pd.DataFrame, year_range: tuple[float, float]) -> None:
+    with st.container(border=True, key="card_stock_price"):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            period = st.segmented_control("Range", RANGES, required=True, label_visibility="collapsed",
+                                          **ui.kept("stock_range", "6M"))
+            timeframe = st.segmented_control("Bars", ["Daily", "Weekly", "Monthly"], required=True,
+                                             label_visibility="collapsed", **ui.kept("stock_bars", "Daily"))
+            with st.popover("Indicators", icon=":material/tune:"):
+                overlays = st.multiselect("Over the price", [*technical.OVERLAYS, "Bollinger Bands"],
+                                          **ui.kept("stock_overlays", ["MA 20", "MA 50"]))
+                panels = st.multiselect("Below the price", technical.PANELS,
+                                        **ui.kept("stock_panels", ["Volume", "RSI"]))
+                marked = st.multiselect("Mark events", list(technical.EVENTS), **ui.kept("stock_events", []),
+                                        format_func=lambda c: technical.EVENTS[c][0], disabled=timeframe != "Daily",
+                                        placeholder="None", help="Available on daily bars.")
+                show_levels = st.toggle("52-week high and low", **ui.kept("stock_levels", False))
+
+        bars = analytics.add_indicators(analytics.resample_ohlcv(frame, timeframe))
+        window = analytics.slice_period(bars.set_index("date"), period).reset_index()
+        events = marked if timeframe == "Daily" else []
+        if len(window) >= 2:
+            st.plotly_chart(
+                technical.price_chart(window, overlays, panels, events, timeframe == "Daily",
+                                      year_range if show_levels else None),
+                width="stretch", theme=None, key="stock_price", config=ui.PLOT_CONFIG)
+        else:
+            st.info("This range has fewer than two bars. Pick a longer range.")
 
     last = bars.iloc[-1]
-    st.subheader("Price against moving averages", anchor=False)
     cards = []
     for label, (column, _) in technical.OVERLAYS.items():
         average = last[column]
         if pd.isna(average):
-            cards.append((label, f.MISSING, "Not enough history for this average."))
+            cards.append((f"Average of {label[3:]} bars", f.MISSING, "not enough history"))
         else:
-            cards.append((label, f.number(average), f"Average close over {label[3:]} bars.",
-                          f"{f.signed_percent(last['close'] / average - 1)} price against average"))
-    ui.metric_row(cards)
+            gap = last["close"] / average - 1
+            side = "above" if gap >= 0 else "below"
+            cards.append((f"Average of {label[3:]} bars", f.price(average, symbol), f"price {abs(gap):.1%} {side}", gap))
+    ui.stat_strip(cards)
 
     matrix = technical.indicator_matrix(frame)
-    ui.chart_card(
-        "Indicator correlation", risk_charts.correlation_heatmap(matrix) if len(matrix) > 1 else None,
-        key="stock_indicator_corr", wide=True, table=matrix.round(3),
-        caption="Indicators that move together repeat the same information.",
-    )
+    with st.expander("Which indicators repeat each other?"):
+        ui.chart_card(
+            "Indicator correlation", risk_charts.correlation_heatmap(matrix) if len(matrix) > 1 else None,
+            key="stock_indicator_corr", wide=True, table=matrix.round(3),
+            caption="Indicators that move together repeat the same information.",
+        )
 
 
 def _risk(ticker: str, market: str, closes: pd.Series) -> None:
@@ -222,10 +262,13 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
     with left:
         ui.chart_card(f"Revenue and profit by quarter ({statement_symbol})", fundamental_charts.revenue_profit(frame),
                       key="fund_revenue")
+    with right:
+        ui.chart_card("Margins by quarter", fundamental_charts.margins(frame), key="fund_margins")
+    left, right = st.columns(2)
+    with left:
         ui.chart_card(f"Cash flow by quarter ({statement_symbol})", fundamental_charts.cash_flow(frame),
                       key="fund_cash")
     with right:
-        ui.chart_card("Margins by quarter", fundamental_charts.margins(frame), key="fund_margins")
         ui.chart_card("Financial health", fundamental_charts.health_radars(
             {ticker: analytics.health_scores(s)}, {ticker: theme.ACCENT}), key="fund_health",
             caption=HEALTH_NOTE)
@@ -250,7 +293,7 @@ def _sector_valuation(ticker: str, snapshot: dict[str, float]) -> None:
     if not peers:
         others = universe.sector_peers(ticker)
         if not others:
-            empty = f"{ticker} is not in the built-in sector list. Use Compare to pick its peers yourself."
+            empty = f"{ticker} has no known sector. Use Compare to pick its peers yourself."
         elif data.is_demo():
             empty = f"Open another {sector} stock, such as {others[0]}, to compare valuations."
         else:
@@ -265,6 +308,35 @@ def _sector_valuation(ticker: str, snapshot: dict[str, float]) -> None:
     ui.chart_card("Valuation against sector peers",
                   fundamental_charts.metric_bars(metrics, tickers, colors), key="fund_sector", wide=True,
                   caption=f"{sector} tickers in your workspace.")
+
+
+MONEY = ("revenue", "gross_profit", "operating_profit", "net_income", "total_assets", "total_liabilities", "equity",
+         "total_debt", "operating_cash_flow", "capital_expenditure", "interest_expense", "receivables", "inventory",
+         "payble", "current_assets", "current_liabilities", "COGS", "shares_outstanding", "market_cap", "fcff", "fcfe",
+         "volume")
+RATES = ("daily_return", "roe", "roa", "gross_profit_margin", "revenue_growth", "net_profit_margin", "tax_rate",
+         "risk_free_rate", "market_risk_premium")
+WORDS = {"payble": "Payables", "COGS": "Cost of goods sold", "eps": "EPS", "roe": "ROE", "roa": "ROA", "pe": "P/E",
+         "pb": "P/B", "fcff": "FCFF", "fcfe": "FCFE", "ma20": "MA 20", "ma50": "MA 50", "ma200": "MA 200",
+         "rsi_14": "RSI 14", "cum_return_7": "Return, 7 sessions", "cum_return_30": "Return, 30 sessions"}
+
+
+def _readable(table: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Column names and number formats for people. The CSV keeps the original ones."""
+    columns = {}
+    for name in table.columns:
+        label = WORDS.get(name) or name.replace("_", " ").capitalize()
+        if name == "date":
+            columns[name] = st.column_config.DateColumn("Date", format="DD MMM YYYY", pinned=True)
+        elif not pd.api.types.is_numeric_dtype(table[name]) or pd.api.types.is_bool_dtype(table[name]):
+            columns[name] = st.column_config.Column(label)
+        elif name in MONEY:
+            columns[name] = st.column_config.NumberColumn(label, format="compact")
+        elif name in RATES or name.startswith(("cum_return", "volatility")):
+            columns[name] = st.column_config.NumberColumn(label, format="percent")
+        else:
+            columns[name] = st.column_config.NumberColumn(label, format="%.2f")
+    return table, columns
 
 
 def _raw_data(ticker: str, frame: pd.DataFrame) -> None:
@@ -282,4 +354,6 @@ def _raw_data(ticker: str, frame: pd.DataFrame) -> None:
         action.download_button("Download CSV", table.to_csv(index=False).encode("utf-8"),
                                f"{ticker}_{suffix}.csv", "text/csv", width="stretch",
                                key=f"download_{suffix}")
-        st.dataframe(table.iloc[::-1], width="stretch", height=360, hide_index=True)
+        shown, columns = _readable(table.drop(columns="ticker", errors="ignore").iloc[::-1])
+        st.dataframe(shown, width="stretch", height=min(36 * (len(shown) + 1) + 2, 420), hide_index=True,
+                     column_config=columns)
