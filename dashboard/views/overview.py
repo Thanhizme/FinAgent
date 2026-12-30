@@ -10,6 +10,12 @@ from dashboard import data, formatting as f, theme, universe
 from modules import analytics
 
 
+def _change_color(value: float) -> str:
+    if pd.isna(value) or abs(value) < 0.0005:
+        return ""
+    return f"color: {'#2fc447' if value > 0 else '#f0696a'}"
+
+
 def render() -> None:
     markets = [m for m in universe.SECTORS if data.loaded_tickers(m)]
     ui.page_header("Overview", "Every stock in your workspace at a glance")
@@ -71,9 +77,10 @@ def render() -> None:
     changes = ["1D", "1W", "1M", "YTD", "1Y"]
     styled = table.style.format(
         {"Close": lambda v: f.price(v, symbol), **dict.fromkeys(changes, f.signed_percent)}
-    ).map(lambda v: "" if pd.isna(v) or abs(v) < 0.0005 else f"color: {'#2fc447' if v > 0 else '#f0696a'}", subset=changes)
-    st.dataframe(
-        styled, hide_index=True, width="stretch", height=36 * (len(table) + 1) + 2 if len(table) < 18 else 640,
+    ).map(_change_color, subset=changes)
+    st.caption("Select a row to open that stock.")
+    choice = st.dataframe(
+        styled, key=f"overview_table_{market}", on_select="rerun", selection_mode="single-row", hide_index=True, width="stretch", height=36 * (len(table) + 1) + 2 if len(table) < 18 else 640,
         column_config={
             "Trend (3M)": st.column_config.LineChartColumn(color=theme.ACCENT, width="small"),
             "52W position": st.column_config.ProgressColumn(
@@ -84,3 +91,8 @@ def render() -> None:
             "Updated": st.column_config.DateColumn(format="DD MMM YYYY"),
         },
     )
+    picked = choice.selection.rows
+    if picked and "stock_page" in st.session_state:
+        st.session_state["active_ticker"] = table["Ticker"].iloc[picked[0]]
+        ui.save("active_ticker")
+        st.switch_page(st.session_state["stock_page"])

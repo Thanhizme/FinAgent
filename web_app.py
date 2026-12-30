@@ -23,4 +23,5 @@ PAGES = {
     ],
 }
 
+st.session_state["stock_page"] = PAGES["Markets"][1]
 st.navigation(PAGES).run()
