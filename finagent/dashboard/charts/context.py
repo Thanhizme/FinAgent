@@ -61,7 +61,7 @@ def sentiment_timeline(news: pd.DataFrame) -> go.Figure | None:
 
 
 def event_bars(news: pd.DataFrame) -> go.Figure | None:
-    counts = news["event_type"].fillna("general").str.replace("_", " ").str.capitalize().value_counts()
+    counts = news["event_type"].fillna("general").str.replace("_", " ").str.capitalize().replace("M&a", "M&A").value_counts()
     if counts.empty:
         return None
     counts = counts.sort_values()

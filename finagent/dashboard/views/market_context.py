@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import html
-
 import pandas as pd
 import streamlit as st
 
 from finagent.dashboard import components as ui
-from finagent.dashboard import data, theme
+from finagent.dashboard import data, theme, universe
 from finagent.dashboard.charts import context as context_charts
 from finagent.dashboard.charts import risk as risk_charts
 from finagent.analysis import analytics
@@ -64,20 +62,23 @@ def _macro() -> None:
     if macro is None:
         st.info("No macro data yet. It is collected with every data load.")
         return
-    region = st.segmented_control("Economy", ["US", "VN"], default="US", key="macro_region", required=True)
+    region = st.segmented_control("Economy", list(INDICATORS), required=True, label_visibility="collapsed",
+                                  format_func=universe.MARKET_NAMES.get, **ui.kept("macro_region", "US"))
     series = INDICATORS[region]
     present = [c for c in series if c in macro and macro[c].notna().any()]
-    st.caption("Monthly and yearly series look like steps because they hold their last published value.")
     if not present:
         st.info("No indicators were collected for this economy.")
     # Separate charts, unlike subplots, stack on a narrow screen.
     for start in range(0, len(present), 3):
         for slot, column in zip(st.columns(3), present[start:start + 3]):
             label, suffix = series[column]
-            latest = macro[column].dropna().iloc[-1]
-            with slot:
-                ui.chart_card(f"{label} · {latest:,.2f}{suffix}",
-                              context_charts.macro_line(macro, column, label, suffix), key=f"macro_{region}_{column}")
+            with slot, st.container(border=True, key=f"card_macro_{region}_{column}"):
+                value, note = _reading(macro.set_index("date")[column].dropna(), suffix)
+                st.html(f"<div class='fa-cell plain'><span>{label}</span><b class='fa-num'>{value}</b>"
+                        f"<small>{note}</small></div>")
+                st.plotly_chart(context_charts.macro_line(macro, column, label, suffix), width="stretch", theme=None,
+                                key=f"macro_{region}_{column}", config=ui.PLOT_CONFIG)
+    st.caption("Monthly and yearly series look like steps because they hold their last published value.")
 
     with st.expander("Indicator data"):
         st.dataframe(macro[["date", *present]].iloc[::-1].rename(columns={c: series[c][0] for c in present}),
@@ -115,6 +116,20 @@ def _macro() -> None:
             ui.chart_card(f"{ticker} and {FACTOR_LABELS[factor]}, rebased to 100", fig, key="macro_overlay_chart")
 
 
+def _reading(series: pd.Series, suffix: str) -> tuple[str, str]:
+    """Latest value, and what it was before: a year ago for daily series, else the previous figure."""
+    latest = f"{series.iloc[-1]:,.2f}{suffix}"
+    changes = series[series.diff().fillna(0) != 0]
+    if changes.empty:
+        return latest, f"unchanged since {series.index[0]:%b %Y}"
+    if len(changes) < len(series) / 4:
+        before = series[:changes.index[-1]].iloc[-2]
+        return latest, f"{before:,.2f}{suffix} until {changes.index[-1]:%b %Y}"
+    past = series[:series.index[-1] - pd.DateOffset(years=1)]
+    place = len(past) - 1 if len(past) else 0
+    return latest, f"{series.iloc[place]:,.2f}{suffix} in {series.index[place]:%b %Y}"
+
+
 def _news() -> None:
     news = data.news()
     if news is None:
@@ -132,7 +147,10 @@ def _news() -> None:
         st.warning("These headlines are much older than your prices. Reload the tickers to refresh them.")
     tickers = sorted(news["ticker"].dropna().unique())
     a, b = st.columns(2)
-    chosen = a.multiselect("Tickers", tickers, default=tickers, key=f"news_tickers_{'_'.join(tickers)}")
+    ui.remember("news_tickers", [])
+    st.session_state["news_tickers"] = [t for t in st.session_state["news_tickers"] if t in tickers]
+    chosen = a.multiselect("Tickers", tickers, key="news_tickers", on_change=ui.save, args=("news_tickers",),
+                           placeholder="All stocks", format_func=ui.stock_label) or tickers
     moods = b.pills("Sentiment", ["positive", "neutral", "negative"], selection_mode="multi",
                     default=["positive", "neutral", "negative"], format_func=str.capitalize, key="news_moods")
     view = news[news["ticker"].isin(chosen) & news["sentiment"].isin(moods or [])]
@@ -148,11 +166,4 @@ def _news() -> None:
 
     st.subheader(f"Headlines ({len(view)})", anchor=False)
     with st.container(border=True, height=560):
-        rows = []
-        for item in view.sort_values("date", ascending=False).head(100).itertuples():
-            source = "" if pd.isna(item.source) else f" · {item.source}"
-            summary = "" if pd.isna(item.summary) else str(item.summary)[:220]
-            meta = f"{item.ticker} · {item.date:%d %b %Y}{source} · {item.sentiment.capitalize()}"
-            rows.append(f"<div class='fa-news'><b>{html.escape(str(item.headline))}</b><br>"
-                        f"<small>{html.escape(meta)}</small><br><small>{html.escape(summary)}</small></div>")
-        st.html("".join(rows))
+        ui.headlines(view.sort_values("date", ascending=False).head(100))
