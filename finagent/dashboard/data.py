@@ -90,9 +90,10 @@ def watchlist() -> list[str]:
     if is_demo():
         return st.session_state.get("watchlist", [])
     try:
-        return [str(t) for t in json.loads(WATCHLIST.read_text(encoding="utf-8"))]
-    except (OSError, ValueError, TypeError):
+        saved = json.loads(WATCHLIST.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return []
+    return [t for t in saved if isinstance(t, str)] if isinstance(saved, list) else []
 
 
 def watch(ticker: str, wanted: bool) -> None:
