@@ -168,6 +168,10 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
         st.info(f"No financial statements were found for {ticker}.")
         return
     s = data.snapshot(ticker)
+    statement_symbol = data.statement_symbol(ticker, symbol)
+    if statement_symbol != symbol:
+        st.info(f"{ticker} reports in {statement_symbol} but trades in {symbol}, so P/B, P/S, FCF yield "
+                "and DCF are hidden instead of mixing the two currencies.")
     st.caption(
         f"Latest quarter ends {frame['date'].iloc[-1]:%d %b %Y}. Revenue, margins, ROE and cash "
         "flow in the cards cover the trailing twelve months and need four consecutive quarters."
@@ -193,9 +197,9 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
 
     left, right = st.columns(2)
     with left:
-        ui.chart_card(f"Revenue and profit by quarter ({symbol})", fundamental_charts.revenue_profit(frame),
+        ui.chart_card(f"Revenue and profit by quarter ({statement_symbol})", fundamental_charts.revenue_profit(frame),
                       key="fund_revenue")
-        ui.chart_card(f"Cash flow by quarter ({symbol})", fundamental_charts.cash_flow(frame), key="fund_cash")
+        ui.chart_card(f"Cash flow by quarter ({statement_symbol})", fundamental_charts.cash_flow(frame), key="fund_cash")
     with right:
         ui.chart_card("Margins by quarter", fundamental_charts.margins(frame), key="fund_margins")
         ui.chart_card("Financial health", fundamental_charts.health_radars(

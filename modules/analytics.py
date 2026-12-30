@@ -322,17 +322,32 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
     revenue, net_income, fcf = (
         ttm(_numeric(data, "revenue")), ttm(_numeric(data, "net_income")), ttm(free_cash_flow(data))
     )
+    def text(column: str) -> str | None:
+        value = data[column].iloc[-1] if column in data else None
+        return None if pd.isna(value) else str(value)
+
+    def positive(column: str) -> float:
+        # Negative equity turns these ratios negative, which would rank as "best".
+        value = last(column)
+        return value if value >= 0 else np.nan
+
+    price_currency, statement_currency = text("price_currency"), text("statement_currency")
+    same_currency = None in (price_currency, statement_currency) or price_currency == statement_currency
     market_cap = last("market_cap")
-    dcf_valid = str(data["dcf_is_valid"].iloc[-1]) == "True" if "dcf_is_valid" in data else False
+    # Market value can only be divided by statement figures in the same currency.
+    comparable_cap = market_cap if same_currency else np.nan
+    dcf_valid = text("dcf_is_valid") == "True" and consecutive and same_currency
     return {
         **{k: last(k) for k in (
-            "revenue_growth", "roe", "roa", "current_ratio", "debt_to_equity",
-            "interest_coverage", "cash_conversion_cycle", "market_cap", "pe", "pb")},
+            "revenue_growth", "roe", "roa", "current_ratio",
+            "interest_coverage", "cash_conversion_cycle", "market_cap", "pe")},
+        "debt_to_equity": positive("debt_to_equity"),
+        "pb": positive("pb") if same_currency else np.nan,
         "gross_margin": ratio(ttm(_numeric(data, "gross_profit")), revenue),
         "operating_margin": ratio(ttm(_numeric(data, "operating_profit")), revenue),
         "net_margin": ratio(net_income, revenue),
-        "ps": ratio(market_cap, revenue),
-        "fcf_yield": ratio(fcf, market_cap),
+        "ps": ratio(comparable_cap, revenue),
+        "fcf_yield": ratio(fcf, comparable_cap),
         "dcf_price": last("dcf_intrinsic_price") if dcf_valid else np.nan,
         "dcf_upside": last("dcf_upside") if dcf_valid else np.nan,
         "revenue_ttm": revenue,

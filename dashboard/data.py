@@ -60,6 +60,15 @@ def snapshot(ticker: str) -> dict[str, float]:
     return result
 
 
+def statement_symbol(ticker: str, price_symbol: str) -> str:
+    """Currency of the statements: the price symbol, or a code such as TWD when it differs."""
+    frame = fundamentals(ticker)
+    if frame is None or not {"price_currency", "statement_currency"}.issubset(frame.columns):
+        return price_symbol
+    price, statement = frame[["price_currency", "statement_currency"]].iloc[-1]
+    return price_symbol if pd.isna(price) or pd.isna(statement) or price == statement else str(statement)
+
+
 def macro() -> pd.DataFrame | None:
     return _load("macro")
 
