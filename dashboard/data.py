@@ -1,0 +1,130 @@
+"""Cached access to processed files and the pipeline runner."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from dashboard import universe
+from modules import analytics
+
+APP_DIR = Path(__file__).resolve().parents[1]
+PROCESSED_DIR = APP_DIR / "data" / "processed" / "processed_data"
+SHARED_FILES = {"benchmark", "industry", "macro", "news"}
+
+
+@st.cache_data(show_spinner=False, max_entries=256)
+def _read(path: str, modified: float) -> pd.DataFrame:
+    # ``modified`` is part of the cache key, so a new pipeline run invalidates it.
+    frame = pd.read_csv(path)
+    if "date" in frame.columns:
+        frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+        frame = frame.dropna(subset=["date"]).sort_values("date").reset_index(drop=True)
+    return frame
+
+
+def _load(name: str) -> pd.DataFrame | None:
+    path = PROCESSED_DIR / f"{name}_processed.csv"
+    if not path.exists():
+        return None
+    try:
+        frame = _read(str(path), path.stat().st_mtime)
+    except (pd.errors.EmptyDataError, pd.errors.ParserError):
+        return None
+    return None if frame.empty else frame
+
+
+def prices(ticker: str) -> pd.DataFrame | None:
+    return _load(ticker)
+
+
+def fundamentals(ticker: str) -> pd.DataFrame | None:
+    return _load(f"{ticker}_fundamental")
+
+
+def snapshot(ticker: str) -> dict[str, float]:
+    """Latest fundamentals, without the measures that mislead for financial firms."""
+    result = analytics.fundamental_snapshot(fundamentals(ticker))
+    if universe.is_financial(ticker):
+        # Deposits and lending run through debt, interest and operating cash flow.
+        for key in ("current_ratio", "debt_to_equity", "interest_coverage", "cash_conversion_cycle",
+                    "fcf_ttm", "fcf_yield", "dcf_price", "dcf_upside"):
+            result[key] = float("nan")
+    return result
+
+
+def macro() -> pd.DataFrame | None:
+    return _load("macro")
+
+
+def industry() -> pd.DataFrame | None:
+    return _load("industry")
+
+
+def news() -> pd.DataFrame | None:
+    return _load("news")
+
+
+def benchmark(market: str) -> pd.DataFrame | None:
+    """Return the stored benchmark only if it belongs to ``market``.
+
+    The pipeline keeps a single benchmark file, overwritten by every run.
+    """
+    frame = _load("benchmark")
+    if frame is None or "ticker" not in frame.columns:
+        return None
+    stored = "VN" if "VN" in str(frame["ticker"].iloc[-1]).upper() else "US"
+    return frame if stored == market else None
+
+
+def loaded_tickers(market: str | None = None) -> list[str]:
+    """Tickers with a processed price file."""
+    if not PROCESSED_DIR.exists():
+        return []
+    names = {p.name.removesuffix("_processed.csv") for p in PROCESSED_DIR.glob("*_processed.csv")}
+    tickers = sorted(n for n in names if n not in SHARED_FILES and not n.endswith("_fundamental"))
+    return [t for t in tickers if market is None or universe.market_of(t) == market]
+
+
+def risk_free_default(market: str) -> float:
+    """Latest US 10-year yield for US stocks, otherwise a neutral 3%."""
+    frame = macro()
+    if market == "US" and frame is not None and "us_interest_rate" in frame.columns:
+        values = pd.to_numeric(frame["us_interest_rate"], errors="coerce").dropna()
+        if not values.empty:
+            return round(float(values.iloc[-1]), 2)
+    return 3.0
+
+
+def run_pipeline(
+    tickers: list[str], start: date, end: date, on_line: Callable[[str], None]
+) -> tuple[bool, str]:
+    """Run the pipeline in a subprocess, streaming each log line to ``on_line``."""
+    command = [
+        sys.executable, "-u", "main.py", "--tickers", *tickers,
+        "--start", start.isoformat(), "--end", end.isoformat(), "--skip-ai",
+    ]
+    process = subprocess.Popen(
+        command, cwd=APP_DIR, text=True, encoding="utf-8", errors="replace",
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+    )
+    lines: list[str] = []
+    try:
+        assert process.stdout is not None
+        for line in process.stdout:
+            lines.append(line.rstrip())
+            on_line(lines[-1])
+        process.wait()
+    finally:
+        # Streamlit raises inside the loop when the user reruns or closes the page.
+        if process.poll() is None:
+            process.terminate()
+    return process.returncode == 0, "\n".join(lines)

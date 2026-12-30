@@ -1,0 +1,138 @@
+"""Reusable page building blocks."""
+
+from __future__ import annotations
+
+import html
+from datetime import date, timedelta
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from dashboard import data, theme, universe
+
+PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
+
+
+def page_header(title: str, subtitle: str, tags: list[str] | None = None) -> None:
+    st.title(title, anchor=False)
+    chips = "".join(f"<span class='fa-tag'>{html.escape(t)}</span>" for t in tags or [])
+    st.markdown(f"<p class='fa-sub'>{chips}{html.escape(subtitle)}</p>", unsafe_allow_html=True)
+
+
+def remember(key: str, default):
+    """Restore a widget's value after visiting another page.
+
+    Streamlit drops widget state when the widget is not rendered, so the value
+    is mirrored under a second key. Call before creating the widget.
+    """
+    store = f"_saved_{key}"
+    if key not in st.session_state:
+        st.session_state[key] = st.session_state.get(store, default)
+    return store
+
+
+def save(key: str) -> None:
+    st.session_state[f"_saved_{key}"] = st.session_state[key]
+
+
+def metric_row(items: list[tuple]) -> None:
+    """Render ``(label, value, help, delta)`` tuples as equal cards."""
+    for column, item in zip(st.columns(len(items)), items):
+        label, value, help_text, delta = (*item, None, None)[:4]
+        column.metric(label, value, delta=delta, help=help_text, border=True, height="stretch")
+
+
+def chart_card(
+    title: str,
+    fig: go.Figure | None,
+    key: str,
+    caption: str | None = None,
+    table: pd.DataFrame | None = None,
+    empty: str = "Not enough data for this chart.",
+) -> None:
+    """Show a chart in a card with an optional table view of the same data."""
+    with st.container(border=True, key=f"card_{key}"):
+        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+            st.markdown(f"**{title}**", width="content")
+            if fig is not None and table is not None:
+                with st.popover("Data", icon=":material/table:", type="tertiary"):
+                    st.dataframe(table, width="stretch")
+        if fig is None:
+            st.info(empty)
+            return
+        if caption:
+            st.caption(caption)
+        st.plotly_chart(fig, width="stretch", theme=None, key=key, config=PLOT_CONFIG)
+
+
+def comparison_table(
+    rows: list[tuple[str, dict[str, float], object, int]], tickers: list[str], key: str
+) -> None:
+    """Metric-by-ticker table with the best value in each row emphasised.
+
+    Each row is ``(label, values, formatter, direction)`` where direction is
+    1 when higher is better, -1 when lower is better and 0 when neither is.
+    """
+    text = pd.DataFrame(
+        [[fmt(values.get(t)) for t in tickers] for _, values, fmt, _ in rows],
+        index=[label for label, *_ in rows], columns=tickers,
+    )
+    marks = pd.DataFrame("", index=text.index, columns=tickers)
+    for label, values, _, direction in rows:
+        known = pd.Series({t: values.get(t) for t in tickers}, dtype=float).dropna()
+        if direction and len(known) > 1 and known.nunique() > 1:
+            best = known.idxmax() if direction > 0 else known.idxmin()
+            marks.loc[label, best] = f"background-color: {theme.ACCENT}33; font-weight: 600"
+    st.dataframe(
+        text.style.apply(lambda _: marks, axis=None), width="stretch", key=key,
+        height=36 * (len(rows) + 1) + 2,
+    )
+
+
+def run_and_report(tickers: list[str], start: date, end: date) -> None:
+    """Run the pipeline with live progress, then reload the page on success."""
+    with st.status(f"Loading {', '.join(tickers)}", expanded=True) as status:
+        stage = st.empty()
+
+        def on_line(line: str) -> None:
+            message = line.rsplit("|", 1)[-1].strip()
+            if message.startswith("Stage ") and "complete" not in message:
+                stage.markdown(message)
+
+        ok, logs = data.run_pipeline(tickers, start, end, on_line)
+        missing = [t for t in tickers if data.prices(t) is None]
+        st.session_state["pipeline_logs"] = logs
+        st.session_state["pipeline_ok"] = ok
+        if not ok:
+            status.update(label="The pipeline stopped before finishing", state="error")
+            stage.markdown("Open **Data** to read the log, then try again.")
+            return
+        status.update(label="Data updated", state="complete")
+    if missing:
+        st.toast(f"No price data found for {', '.join(missing)}")
+    st.rerun()
+
+
+def default_window() -> tuple[date, date]:
+    """Two years: enough for MA200 and one-year rolling metrics."""
+    end = date.today() - timedelta(days=1)
+    return end - timedelta(days=730), end
+
+
+def empty_workspace() -> None:
+    st.info("No market data yet. Open **Data** in the sidebar to load your first tickers.")
+
+
+def ticker_picker(key: str = "active_ticker") -> str | None:
+    """Single-ticker selector shared by the pages that analyse one stock."""
+    options = data.loaded_tickers()
+    if not options:
+        return None
+    remember(key, options[0])
+    if st.session_state[key] not in options:
+        st.session_state[key] = options[0]
+    return st.selectbox(
+        "Ticker", options, key=key, on_change=save, args=(key,),
+        format_func=lambda t: f"{t} · {universe.sector_of(t)}",
+    )

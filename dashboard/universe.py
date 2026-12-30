@@ -1,0 +1,93 @@
+"""Ticker universe grouped by market and sector."""
+
+from __future__ import annotations
+
+import re
+
+SECTORS: dict[str, dict[str, list[str]]] = {
+    "US": {
+        "Information Technology": ["AAPL", "MSFT", "MANH", "TER", "IDCC", "KLIC"],
+        "Financials": ["JPM", "V", "SF", "JEF", "DFIN", "VBTX"],
+        "Health Care": ["AMGN", "ELV", "HALO", "EHC", "HIMS", "NSTG"],
+        "Consumer Discretionary": ["AMZN", "TSLA", "DECK", "CROX", "BOOT", "SONO", "LGIH"],
+        "Consumer Staples": ["MDLZ", "KMB", "CASY", "CELH", "CALM", "JJSF"],
+        "Industrials": ["LMT", "GE", "DE", "UPS", "BYRN", "MLKN"],
+        "Energy": ["XOM", "CVX", "OVV", "APA", "REPX", "PARR"],
+        "Utilities": ["D", "NEE", "VST", "NRG", "AWR", "AVA", "UTL"],
+        "Real Estate": ["PLD", "EQIX", "REXR", "OHI"],
+        "Materials": ["LIN", "SHW", "RS", "STLD", "MLI", "IOSP"],
+        "Communication Services": ["GOOGL", "META", "PINS", "TTWO", "CNK", "YELP"],
+    },
+    "VN": {
+        "Banking": ["VCB", "BID", "LPB", "MSB", "BVB", "ABB"],
+        "Real Estate": ["VHM", "VIC", "KDH", "NLG", "DRH", "HQC"],
+        "Food & Beverage": ["VNM", "MSN", "PAN", "VHC", "ANV", "IDI"],
+        "Financial Services": ["SSI", "VND", "VCI", "HCM", "BSI", "FTS"],
+        "Basic Resources": ["HPG", "GVR", "HSG", "NKG", "TVN", "VGS"],
+        "Oil & Gas": ["GAS", "PLX", "PVS", "PVD", "PVC", "PVB"],
+        "Retail": ["MWG", "PNJ", "FRT", "DGW", "PET", "ASG"],
+        "Chemicals": ["DGC", "DPM", "DCM", "CSV", "BFC", "LAS"],
+        "Construction & Materials": ["VCG", "REE", "CTD", "HHV", "LCG", "C4G"],
+        "Utilities": ["POW", "PGV", "GEG", "HDG", "TDM", "BWE"],
+        "Technology": ["FPT", "VGI", "CMG", "FOX", "ELC", "ITD"],
+        "Transport & Logistics": ["VJC", "GMD", "HAH", "PVT", "VIP", "VTO"],
+        "Health Care": ["DHG", "DMC", "TRA", "IMP", "DBD", "OPC"],
+        "Insurance": ["BVH", "PVI", "MIG", "BMI", "BIC", "PGI"],
+        "Personal & Household Goods": ["MSH", "TNG", "GIL", "TCM", "ADS"],
+        "Travel & Leisure": ["VNG", "HVN", "OCH", "NVT", "DSN", "SKG"],
+        "Media": ["YEG", "ABC", "VNB", "TTN"],
+        "Automobiles & Parts": ["HAX", "DRC", "CSM", "TMT", "SVC", "HTL"],
+        "Accommodation & Catering": ["DAH", "RIC", "CTC", "DXL"],
+    },
+}
+
+_LOOKUP = {
+    ticker: (market, sector)
+    for market, sectors in SECTORS.items()
+    for sector, tickers in sectors.items()
+    for ticker in tickers
+}
+_TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
+
+
+def market_of(ticker: str) -> str:
+    return _LOOKUP.get(ticker, ("US", ""))[0]
+
+
+def sector_of(ticker: str) -> str:
+    return _LOOKUP.get(ticker, ("", "Unclassified"))[1]
+
+
+def is_financial(ticker: str) -> bool:
+    """Banks, brokers and insurers, whose statements do not fit industrial ratios."""
+    return sector_of(ticker) in {"Banking", "Financials", "Financial Services", "Insurance"}
+
+
+def tickers_in(market: str) -> list[str]:
+    return sorted(t for t, (m, _) in _LOOKUP.items() if m == market)
+
+
+def sector_peers(ticker: str) -> list[str]:
+    market, sector = _LOOKUP.get(ticker, ("", ""))
+    return [t for t in SECTORS.get(market, {}).get(sector, []) if t != ticker]
+
+
+def benchmark_name(market: str) -> str:
+    return "VN-Index" if market == "VN" else "S&P 500"
+
+
+def currency_symbol(market: str) -> str:
+    return "₫" if market == "VN" else "$"
+
+
+def parse_tickers(raw: str) -> tuple[list[str], list[str]]:
+    """Split free text into valid and rejected symbols, without duplicates."""
+    valid: list[str] = []
+    rejected: list[str] = []
+    for item in re.split(r"[\s,;]+", raw.upper()):
+        if not item:
+            continue
+        bucket = valid if _TICKER_PATTERN.match(item) else rejected
+        if item not in bucket:
+            bucket.append(item)
+    return valid, rejected
