@@ -33,6 +33,8 @@ it with the button on the page. Or go straight to:
 | **AI Analysis** | A Gemini briefing for one stock or a pair, written from the figures on the other pages |
 | **Data** | Load or refresh tickers with live pipeline progress |
 
+**As of** in the sidebar takes every page back to a past day and hides everything that was not public yet.
+
 The address of the Stock and Compare pages follows your selection, so you can copy it to share a view.
 
 ## Design decisions
@@ -40,6 +42,9 @@ The address of the Stock and Compare pages follows your selection, so you can co
 - **Like is compared with like.** Growth is measured against the same quarter a year earlier, and
   trailing figures need four consecutive quarters. When a quarter is missing, the page shows N/A
   instead of a wrong number. Statements in another currency than the share price are not mixed with it.
+- **No look-ahead.** On a past day, a statement counts as public 60 days after its quarter ends and an
+  economic figure after its usual release delay. P/E, P/B and market value use that day's price. The command
+  line has the same option, which cuts the data before the signals and backtests run.
 - **A fair benchmark.** Stock prices include dividends, so US stocks are measured against the S&P 500
   total return index. The VN-Index has no such version here, and the pages say so.
 - **A DCF you can question.** Every page uses one estimate: free cash flow growing 5% a year for five
@@ -77,6 +82,7 @@ streamlit run web_app.py
 pip install -r requirements.txt
 streamlit run web_app.py
 python main.py --tickers AAPL MSFT
+python main.py --tickers AAPL MSFT --as-of 2026-07-01   # only what was public that day
 ```
 
 Load the tickers you want to compare in a single run, so that they cover the same dates.

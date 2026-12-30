@@ -4,6 +4,7 @@ Details behind the [README](../README.md): command line, modules, file formats a
 The design notes written for each stage are in [`docs/stages/`](stages/).
 
 - [Command line](#command-line)
+- [Past days](#past-days)
 - [Modules](#modules)
 - [Processed data schema](#processed-data-schema)
 - [Data sources](#data-sources)
@@ -23,6 +24,9 @@ python main.py --tickers AAPL MSFT
 # Custom date range
 python main.py --tickers TSLA --start 2024-01-01 --end 2024-12-31
 
+# Only what was public on a past day
+python main.py --tickers AAPL MSFT --as-of 2026-07-01
+
 # Data and charts only, without the quant stages
 python main.py --tickers FPT VCB --skip-quant
 ```
@@ -30,13 +34,42 @@ python main.py --tickers FPT VCB --skip-quant
 | Argument       | Default       | Description                                                        |
 | -------------- | ------------- | ------------------------------------------------------------------ |
 | `--tickers`    | _(prompt)_    | One or more stock ticker symbols. Omit to get an interactive menu. |
-| `--start`      | 30 months ago | Historical data start date (YYYY-MM-DD)                            |
+| `--start`      | 30 months before the end | Historical data start date (YYYY-MM-DD)                 |
 | `--end`        | Yesterday     | Historical data end date (YYYY-MM-DD)                              |
+| `--as-of`      | _(off)_       | Use only what was public on this past day (YYYY-MM-DD)             |
 | `--timeframe`  | `daily`       | Chart timeframe: `daily`, `weekly`, `monthly`, `yearly`, `all`     |
 | `--skip-quant` | `False`       | Skip signals, backtest, portfolio and risk stages                  |
 
 > **Note:** Keep at least a year of history. Long-window indicators (MA200, rolling
 > 252-day Sharpe) are empty until they have enough sessions.
+
+## Past days
+
+Judging a decision with figures published after it is look-ahead bias. Two controls remove them, with the
+same rules in `analysis/point_in_time.py`:
+
+- **Dashboard:** *As of* in the sidebar applies to every page. The address keeps the day, as in
+  `/stock?ticker=AAPL&asof=2026-07-01`.
+- **Command line:** `--as-of` cuts the data before any indicator, signal or backtest is computed. All files
+  of that run go to `data/as_of/<day>/`, apart from the latest data. The environment variable
+  `FINAGENT_WORKSPACE` points the dashboard to such a folder.
+
+| Data | Known on the chosen day |
+| --- | --- |
+| Prices, benchmark, news | Rows dated up to that day |
+| Quarterly statements | 60 days after the quarter ends |
+| Fed funds rate, US CPI, US GDP | 32, 45 and 121 days after the date of the figure |
+| Yearly World Bank and IMF series | About 18 months after the start of the year they cover |
+| Market value, P/E, P/S, P/B | Recalculated with the close of that day |
+| Peer averages | Left out: the source only has today's |
+
+Limits to keep in mind:
+
+- The release delays are typical values, not the actual date of each release.
+- Statements and economic series are the versions available today, so later revisions are included.
+- Prices are adjusted for dividends and splits that came later. Returns are not affected, price levels are.
+- The free source keeps about five quarters. Further back, figures that need four quarters show N/A.
+- Today's list of stocks leaves out companies that were delisted since.
 
 ## Modules
 
