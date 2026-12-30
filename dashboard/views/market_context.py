@@ -67,6 +67,10 @@ def _macro() -> None:
                 ui.chart_card(f"{label} · {latest:,.2f}{suffix}",
                               context_charts.macro_line(macro, column, label, suffix), key=f"macro_{region}_{column}")
 
+    with st.expander("Indicator data"):
+        st.dataframe(macro[["date", *present]].iloc[::-1].rename(columns={c: series[c][0] for c in present}),
+                     width="stretch", hide_index=True)
+
     pick_ticker, pick_factor = st.columns(2)
     with pick_ticker:
         ticker = ui.ticker_picker("macro_ticker")

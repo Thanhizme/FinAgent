@@ -74,7 +74,7 @@ def _workspace() -> None:
             continue
         statements = data.fundamentals(ticker)
         rows.append({
-            "Ticker": ticker, "Market": universe.market_of(ticker), "Sector": universe.sector_of(ticker),
+            "Ticker": ticker, "Market": universe.market_of(ticker), "Sector": data.sector_label(ticker),
             "From": frame["date"].iloc[0], "To": frame["date"].iloc[-1], "Sessions": len(frame),
             "Quarters": 0 if statements is None else len(statements),
         })

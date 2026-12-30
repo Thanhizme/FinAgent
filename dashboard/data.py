@@ -58,15 +58,26 @@ def fundamentals(ticker: str) -> pd.DataFrame | None:
 
 def snapshot(ticker: str) -> dict[str, float]:
     """Latest fundamentals, without the measures that mislead for financial firms."""
-    frame = fundamentals(ticker)
-    result = analytics.fundamental_snapshot(frame)
-    industry = frame["industry"].iloc[-1] if frame is not None and "industry" in frame else None
-    if universe.is_financial(ticker, None if pd.isna(industry) else industry):
+    result = analytics.fundamental_snapshot(fundamentals(ticker))
+    if universe.is_financial(ticker, industry_of(ticker)):
         # Deposits and lending run through debt, interest and operating cash flow.
         for key in ("current_ratio", "debt_to_equity", "interest_coverage", "cash_conversion_cycle",
                     "fcf_ttm", "fcf_yield", "dcf_price", "dcf_upside"):
             result[key] = float("nan")
     return result
+
+
+def industry_of(ticker: str) -> str | None:
+    """Industry reported by the data source, if any."""
+    frame = fundamentals(ticker)
+    value = frame["industry"].iloc[-1] if frame is not None and "industry" in frame else None
+    return None if pd.isna(value) else str(value)
+
+
+def sector_label(ticker: str) -> str:
+    """Built-in sector, or the reported industry for symbols outside that list."""
+    sector = universe.sector_of(ticker)
+    return (industry_of(ticker) or sector) if sector == "Unclassified" else sector
 
 
 def statement_symbol(ticker: str, price_symbol: str) -> str:

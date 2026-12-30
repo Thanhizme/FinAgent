@@ -33,7 +33,7 @@ def render() -> None:
     closes = analytics.close_series(frame)
     with header:
         ui.page_header(
-            ticker, f"Daily data to {closes.index[-1]:%d %b %Y}", [market, universe.sector_of(ticker)]
+            ticker, f"Daily data to {closes.index[-1]:%d %b %Y}", [market, data.sector_label(ticker)]
         )
 
     returns = analytics.trailing_returns(closes)

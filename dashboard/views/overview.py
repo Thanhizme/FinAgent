@@ -40,7 +40,7 @@ def render() -> None:
         low, high = analytics.year_range(frame)
         rows.append({
             "Ticker": ticker,
-            "Sector": universe.sector_of(ticker),
+            "Sector": data.sector_label(ticker),
             "Close": closes.iloc[-1],
             "1D": closes.iloc[-1] / closes.iloc[-2] - 1,
             **{k: v for k, v in analytics.trailing_returns(closes).items() if k in ("1W", "1M", "YTD", "1Y")},

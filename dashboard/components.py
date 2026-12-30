@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard import data, theme, universe
+from dashboard import data, theme
 
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
 
@@ -162,5 +162,5 @@ def ticker_picker(key: str = "active_ticker") -> str | None:
         st.session_state[key] = options[0]
     return st.selectbox(
         "Ticker", options, key=key, on_change=save, args=(key,),
-        format_func=lambda t: f"{t} · {universe.sector_of(t)}",
+        format_func=lambda t: f"{t} · {data.sector_label(t)}",
     )
