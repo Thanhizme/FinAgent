@@ -177,7 +177,7 @@ def sample_notice() -> None:
             for market in ("US", "VN") if (tickers := data.loaded_tickers(market))}
     same_day = len(set(last.values())) == 1
     dates = next(iter(last.values())) if same_day else " and ".join(f"{day} ({m})" for m, day in last.items())
-    action = ("This is a read-only demo. Run FinAgent on your computer to load other stocks." if data.is_demo()
+    action = ("Other stocks you pick are fetched from Yahoo Finance for the same dates." if data.is_demo()
               else "Load your own stocks on the **Data** page to replace it.")
     st.caption(f":material/dataset: Sample data to {dates}. {action}")
 
@@ -186,11 +186,35 @@ def empty_workspace() -> None:
     st.info("No market data yet. Open **Data** in the sidebar to load your first tickers.")
 
 
-def ticker_picker(key: str = "active_ticker") -> str | None:
-    """Single-ticker selector shared by the pages that analyse one stock."""
+def fetch_missing(tickers: list[str]) -> list[str]:
+    """In the demo, fetch the stocks that are not there yet. Returns those that stay missing."""
+    missing = [t for t in tickers if t not in data.loaded_tickers()]
+    if not missing or not data.is_demo():
+        return missing
+    failed = st.session_state.setdefault("demo_failed", set())
+    wanted = [t for t in missing if t not in failed]
+    if wanted:
+        with st.spinner(f"Fetching {', '.join(wanted)} from Yahoo Finance. This can take half a minute."):
+            failed.update(data.add_to_demo(wanted))
+    missing = [t for t in missing if t in failed]
+    if missing:
+        note, action = st.columns([4, 1], vertical_alignment="center")
+        note.warning(f"Yahoo Finance returned no data for {', '.join(missing)}. "
+                     "The stock may be delisted, or the service is busy.")
+        action.button("Try again", on_click=failed.clear, width="stretch", key="demo_retry")
+    return missing
+
+
+def ticker_picker(key: str = "active_ticker", any_listed: bool = False) -> str | None:
+    """Single-ticker selector shared by the pages that analyse one stock.
+
+    ``any_listed`` also offers stocks that the demo can fetch.
+    """
     options = data.loaded_tickers()
     if not options:
         return None
+    if any_listed:
+        options += [t for m in universe.SECTORS for t in universe.tickers_in(m) if t not in options]
     remember(key, options[0])
     if st.session_state[key] not in options:
         st.session_state[key] = options[0]

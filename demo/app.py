@@ -1,6 +1,6 @@
-"""Read-only dashboard on sample data, for a public deployment.
+"""Dashboard on sample data, for a public deployment.
 
-Visitors cannot start the pipeline or use an API key. Run with
+Visitors can add listed stocks, which demo/load.py fetches without an API key. Run with
 ``streamlit run demo/app.py`` from the repository root.
 """
 

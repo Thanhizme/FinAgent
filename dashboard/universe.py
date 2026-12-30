@@ -59,6 +59,11 @@ def market_of(ticker: str) -> str:
     return _LOOKUP.get(ticker, ("US", ""))[0]
 
 
+def is_listed(ticker: str) -> bool:
+    """Whether the ticker is in the built-in list."""
+    return ticker in _LOOKUP
+
+
 def sector_of(ticker: str) -> str:
     return _LOOKUP.get(ticker, ("", "Unclassified"))[1]
 

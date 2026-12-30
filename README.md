@@ -6,8 +6,9 @@ FinAgent compares US and Vietnamese stocks on price, risk, fundamentals and valu
 pipeline collects prices, financial statements, macro series and news, checks them, and feeds an
 interactive dashboard. A separate quant extension turns the same data into signals and backtests.
 
-**[Open the live demo](https://finagent-thanhizme.streamlit.app/)** with sample data for 14 stocks. No
-installation or account needed. If the app is asleep, wake it with the button on the page. Or go straight to:
+**[Open the live demo](https://finagent-thanhizme.streamlit.app/)** with sample data for 14 stocks. Pick any
+other listed stock and it is fetched for you. No installation or account needed. If the app is asleep, wake
+it with the button on the page. Or go straight to:
 
 - [Four US stocks side by side](https://finagent-thanhizme.streamlit.app/compare?tickers=AAPL,MSFT,LMT,XOM)
 - [Vietnamese stocks against the VN-Index](https://finagent-thanhizme.streamlit.app/compare?tickers=FPT,HPG,VNM,GAS)
@@ -48,7 +49,8 @@ The address of the Stock and Compare pages follows your selection, so you can co
   be checked against the other pages. It can still be wrong, and the page says so.
 - **Fast loading.** Prices are downloaded in one batch and independent sources run side by side. Loading
   four US stocks went from about 95 to 20 seconds.
-- **A safe public demo.** The demo reads sample files only. Visitors cannot start the pipeline or use an API key.
+- **A safe public demo.** It opens on sample files and fetches other listed stocks when a visitor picks them,
+  for the same dates as the sample. Each stock is fetched once and shared. No API key is involved.
 
 ## Quick start
 
@@ -106,7 +108,7 @@ main.py        Pipeline entry point
 web_app.py     Dashboard entry point
 modules/       Collection, processing, metrics, AI and quant
 dashboard/     Streamlit pages, charts and theme
-demo/          Read-only entry point for a public deployment
+demo/          Public demo: entry point and on-demand loader
 data/sample/   Data shown before the first load
 scripts/       Builders for the sample data and example analyses
 cleanup/       Remove generated files

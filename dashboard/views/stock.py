@@ -19,18 +19,23 @@ RANGES = ["1M", "3M", "6M", "YTD", "1Y", "All"]
 def render() -> None:
     header = st.container()
     asked = ui.linked_tickers("ticker")[:1]
-    if asked and asked[0] in data.loaded_tickers():
+    demo = data.is_demo()
+    if asked and (asked[0] in data.loaded_tickers() or demo and universe.is_listed(asked[0])):
         st.session_state["active_ticker"] = asked[0]
         ui.save("active_ticker")
     elif asked:
-        st.warning(f"{asked[0]} from the link is not loaded here, so another stock is shown.")
-    ticker = ui.ticker_picker()
+        st.warning(f"{asked[0]} from the link is not available here, so another stock is shown.")
+    ticker = ui.ticker_picker(any_listed=demo)
     if ticker is None:
         with header:
             ui.page_header("Stock", "Price action, risk and fundamentals for one company")
         ui.empty_workspace()
         return
     ui.share_link("ticker", [ticker])
+    if ui.fetch_missing([ticker]):
+        with header:
+            ui.page_header(ticker, "No data for this stock")
+        return
 
     market = universe.market_of(ticker)
     symbol = universe.currency_symbol(market)
@@ -240,10 +245,11 @@ def _sector_valuation(ticker: str, snapshot: dict[str, float]) -> None:
         if t in loaded and data.fundamentals(t) is not None
     }
     if not peers:
-        if not universe.sector_peers(ticker):
+        others = universe.sector_peers(ticker)
+        if not others:
             empty = f"{ticker} is not in the built-in sector list. Use Compare to pick its peers yourself."
         elif data.is_demo():
-            empty = f"The demo has no other {sector} stock to compare with."
+            empty = f"Open another {sector} stock, such as {others[0]}, to compare valuations."
         else:
             empty = f"Load other {sector} tickers on the Data page to compare valuations."
         ui.chart_card("Valuation against sector peers", None, key="fund_sector", empty=empty)

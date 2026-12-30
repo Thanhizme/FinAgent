@@ -17,7 +17,9 @@ def render() -> None:
     ui.page_header("Data", "The stocks in this demo" if data.is_demo() else
                    "Load tickers into your workspace or bring them up to date")
     ui.load_result()
-    if not data.is_demo():
+    if data.is_demo():
+        st.caption("To add a stock, pick it on the Stock or Compare page. It then appears on every page.")
+    else:
         _loader()
     _workspace()
     logs = st.session_state.get("pipeline_logs")

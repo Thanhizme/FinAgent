@@ -1,7 +1,10 @@
-# The demo only reads sample files, so it needs far less than the pipeline.
+# The demo needs less than the pipeline: no AI client, notebooks or image export.
 numpy==2.4.4
 pandas==3.0.3
 plotly==6.7.0
 python-dotenv==1.2.2
+requests==2.34.0
 scipy==1.17.1
 streamlit==1.57.0
+ta==0.11.0
+yfinance==1.3.0

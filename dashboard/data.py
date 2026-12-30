@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
+import tempfile
+import threading
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -16,6 +19,8 @@ import streamlit as st
 from dashboard import universe
 from modules import analytics
 
+logger = logging.getLogger(__name__)
+
 APP_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = APP_DIR / "data" / "processed" / "processed_data"
 RAW_DIR = APP_DIR / "data" / "raw"
@@ -24,6 +29,8 @@ SHARED_FILES = ("benchmark", "industry", "macro", "news")
 # Starting assumptions of the DCF model. CAPM inputs are in percent, the rest are rates.
 RISK_FREE, EQUITY_PREMIUM = 4.5, 5.5
 DCF_GROWTH, DCF_TERMINAL, DCF_YEARS = 0.05, 0.025, 5
+# Stocks a demo visitor may add in one go, and how long that may take.
+DEMO_MAX_PER_LOAD, DEMO_TIMEOUT = 8, 120
 
 
 @st.cache_data(show_spinner=False, max_entries=256)
@@ -37,7 +44,7 @@ def _read(path: str, modified: float) -> pd.DataFrame:
 
 
 def is_demo() -> bool:
-    """Read-only mode for a public deployment, set by demo/app.py."""
+    """Public deployment on the sample data, set by demo/app.py."""
     return os.environ.get("FINAGENT_DEMO") == "1"
 
 
@@ -55,8 +62,14 @@ def _tickers_in(folder: Path) -> list[str]:
     return sorted(n for n in names if not n.startswith(SHARED_FILES) and not n.endswith("_fundamental"))
 
 
-def _load(name: str) -> pd.DataFrame | None:
+def _path(name: str) -> Path:
+    """File of ``name``: the sample's in the demo, or else one fetched for a visitor."""
     path = _folder() / f"{name}_processed.csv"
+    return _fetched_dir() / path.name if is_demo() and not path.exists() else path
+
+
+def _load(name: str) -> pd.DataFrame | None:
+    path = _path(name)
     if not path.exists():
         return None
     try:
@@ -68,8 +81,7 @@ def _load(name: str) -> pd.DataFrame | None:
 
 def version(ticker: str) -> tuple[float, ...]:
     """Modification times of a ticker's files, to tell fresh results from stale ones."""
-    folder = _folder()
-    paths = (folder / f"{ticker}{suffix}_processed.csv" for suffix in ("", "_fundamental"))
+    paths = (_path(f"{ticker}{suffix}") for suffix in ("", "_fundamental"))
     return tuple(p.stat().st_mtime for p in paths if p.exists())
 
 
@@ -235,6 +247,9 @@ def loaded_tickers(market: str | None = None) -> list[str]:
     tickers = _tickers_in(_folder())
     if not using_sample():
         tickers = [t for t in tickers if not _is_peer_only(t)]
+    if is_demo():
+        # Other visitors' picks stay out of this visitor's pages.
+        tickers = sorted({*tickers, *st.session_state.get("demo_added", [])})
     return [t for t in tickers if market is None or universe.market_of(t) == market]
 
 
@@ -246,6 +261,51 @@ def risk_free_default(market: str) -> float:
         if not values.empty:
             return round(float(values.iloc[-1]), 2)
     return 3.0
+
+
+def sample_window(market: str) -> tuple[date, date]:
+    """Dates covered by the sample stocks of ``market``."""
+    days = [_read(str(p), p.stat().st_mtime)["date"] for t in _tickers_in(SAMPLE_DIR)
+            if universe.market_of(t) == market for p in [SAMPLE_DIR / f"{t}_processed.csv"]]
+    return min(d.iloc[0] for d in days).date(), max(d.iloc[-1] for d in days).date()
+
+
+def _fetched_dir() -> Path:
+    """Stocks fetched for demo visitors. A newer sample starts a new folder, so that dates match."""
+    return Path(tempfile.gettempdir()) / "finagent_demo" / f"{sample_window('US')[1]:%Y%m%d}"
+
+
+@st.cache_resource
+def _demo_lock() -> threading.Lock:
+    """One download at a time for all visitors, to stay within the limits of the source."""
+    return threading.Lock()
+
+
+def add_to_demo(tickers: list[str]) -> list[str]:
+    """Fetch listed stocks for the same dates as the sample. Returns those without data.
+
+    Files are shared between visitors, so each stock is fetched once.
+    """
+    folder = _fetched_dir()
+    wanted = [t for t in tickers if universe.is_listed(t)][:DEMO_MAX_PER_LOAD]
+    for market in universe.SECTORS:
+        group = [t for t in wanted if universe.market_of(t) == market]
+        with _demo_lock():
+            # Without statements the last attempt was cut short, so try again.
+            group = [t for t in group if not (folder / f"{t}_fundamental_processed.csv").exists()]
+            if not group:
+                continue
+            start, end = sample_window(market)
+            command = [sys.executable, str(APP_DIR / "demo" / "load.py"), "--tickers", *group,
+                       "--start", start.isoformat(), "--end", end.isoformat(), "--out", str(folder)]
+            try:
+                subprocess.run(command, cwd=APP_DIR, timeout=DEMO_TIMEOUT, check=True,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            except (subprocess.SubprocessError, OSError) as error:
+                logger.warning("Loading %s for the demo failed: %s", ", ".join(group), error)
+    found = [t for t in wanted if (folder / f"{t}_processed.csv").exists()]
+    st.session_state["demo_added"] = sorted({*st.session_state.get("demo_added", []), *found})
+    return [t for t in tickers if t not in found]
 
 
 def run_pipeline(

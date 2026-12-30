@@ -30,16 +30,20 @@ def render() -> None:
         st.info("Choose at least two tickers to compare.")
         return
 
+    if data.is_demo():
+        unavailable = ui.fetch_missing(tickers)
+        tickers = [t for t in tickers if t not in unavailable]
+        if len(tickers) < 2:
+            return
     frames = {t: data.prices(t) for t in tickers}
     # A peer fetched by the pipeline has prices but no statements, so it still needs loading.
     loaded = data.loaded_tickers(market)
     missing = [t for t, frame in frames.items() if frame is None or t not in loaded]
     if missing:
         note, action = st.columns([4, 1], vertical_alignment="center")
-        advice = ("The demo only has its sample stocks." if data.is_demo() else
-                  "Loading refreshes the whole selection so every ticker covers the same dates.")
-        note.warning(f"No data yet for {', '.join(missing)}. {advice}")
-        if not data.is_demo() and action.button("Load data", type="primary", width="stretch", key="compare_load"):
+        note.warning(f"No data yet for {', '.join(missing)}. Loading refreshes the whole selection so every "
+                     "ticker covers the same dates.")
+        if action.button("Load data", type="primary", width="stretch", key="compare_load"):
             ui.run_and_report(tickers, *ui.default_window())
         tickers = [t for t in tickers if t not in missing]
         if len(tickers) < 2:
@@ -129,11 +133,10 @@ def _selection() -> tuple[str, list[str]]:
     options = sorted({*universe.tickers_in(market), *loaded[market], *st.session_state[key]})
     selected = right.multiselect(
         "Tickers", options, key=key, max_selections=theme.MAX_SERIES, on_change=ui.save, args=(key,),
-        format_func=lambda t: t if t in loaded[market] else f"{t} (not loaded)",
+        format_func=lambda t: t if data.is_demo() or t in loaded[market] else f"{t} (not loaded)",
     )
     if selected:
-        peers = [t for t in universe.sector_peers(selected[0]) if t not in selected
-                 and (t in loaded[market] or not data.is_demo())]
+        peers = [t for t in universe.sector_peers(selected[0]) if t not in selected]
         room = theme.MAX_SERIES - len(selected)
         if peers and room > 0:
             def add(ticker: str) -> None:
@@ -146,7 +149,8 @@ def _selection() -> tuple[str, list[str]]:
                     ready = peer in loaded[market]
                     st.button(peer, key=f"add_{peer}", on_click=add, args=(peer,),
                               icon=":material/add:" if ready else ":material/download:",
-                              help=None if ready else "Not loaded yet. Adding it asks for a data load.")
+                              help=None if ready else "Fetched when you add it." if data.is_demo() else
+                              "Not loaded yet. Adding it asks for a data load.")
     return market, selected
 
 
