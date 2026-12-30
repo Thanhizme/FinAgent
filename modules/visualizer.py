@@ -22,8 +22,6 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy.stats import gaussian_kde
-from ta.momentum import ROCIndicator, RSIIndicator, StochasticOscillator, WilliamsRIndicator
-from ta.trend import CCIIndicator, MACD
 
 logger = logging.getLogger(__name__)
 

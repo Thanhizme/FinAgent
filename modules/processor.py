@@ -146,7 +146,7 @@ class DataProcessor:
             )
             return self
         elif method == "zscore":
-            raise ValueError(f"Method will be implemented later")
+            raise ValueError("Method will be implemented later")
         else:
             raise ValueError(f"Unknown method: {method}")
 
@@ -316,7 +316,7 @@ class DataProcessor:
         return self
     def calc_sharpe_ratio(self, trading_days: int = 252, window: int = ROLLING_SHARPE_WINDOW) -> "DataProcessor":
         if 'daily_return' not in self.df.columns:
-            raise RuntimeError(f"calc_returns() must be called before calc_sharpe_ratio()")
+            raise RuntimeError("calc_returns() must be called before calc_sharpe_ratio()")
 
         rolling_mean = self.df['daily_return'].rolling(window=window, min_periods=window).mean()
         rolling_std = self.df['daily_return'].rolling(window=window, min_periods=window).std()
@@ -386,9 +386,9 @@ class DataProcessor:
 
     def calc_beta(self, benchmark_df, window: int = ROLLING_BETA_WINDOW) -> "DataProcessor":
         if 'daily_return' not in self.df.columns:
-            raise RuntimeError(f"calc_returns() must be called before calc_beta()")
+            raise RuntimeError("calc_returns() must be called before calc_beta()")
         if 'daily_return' not in benchmark_df.columns:
-            raise RuntimeError(f"calc_returns() must be called before calc_beta()")
+            raise RuntimeError("calc_returns() must be called before calc_beta()")
         merged = pd.merge(
             self.df[['date', 'daily_return']],
             benchmark_df[['date', 'daily_return']],
@@ -412,7 +412,7 @@ class DataProcessor:
 
     def calc_correlation_matrix(self, other_dfs: list):
         if 'daily_return' not in self.df.columns:
-            raise RuntimeError(f"calc_returns() must be called before calc_correlation_matrix()")
+            raise RuntimeError("calc_returns() must be called before calc_correlation_matrix()")
         data_dict = {
             self.ticker: self.df.set_index('date')['daily_return']
         }
