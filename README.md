@@ -7,6 +7,11 @@ FinAgent collects prices, financial statements, macro series and news for US and
 Vietnamese stocks, checks and enriches them, and presents them in an interactive
 dashboard. A separate quant extension turns the same data into signals and backtests.
 
+[![Open the live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://finagent-thanhizme.streamlit.app/)
+
+**[Open the live demo](https://finagent-thanhizme.streamlit.app/)** with sample data for 14 stocks. No installation or account needed. If the app
+is asleep, wake it with the button on the page and wait a moment.
+
 ![Compare page: cumulative return of four stocks against the S&P 500](docs/images/compare.png)
 
 | Overview | Stock |
@@ -18,7 +23,7 @@ already assumes, and check how much the answer depends on each input.
 
 ![DCF model with sensitivity table](docs/images/dcf.png)
 
-**Try it in two commands.** The repository includes sample data for 14 stocks, so the
+**Run it locally in two commands.** The repository includes the same sample data, so the
 dashboard works before you download anything or set an API key:
 
 ```bash
@@ -485,8 +490,8 @@ in `web_app.py`.
 
 ## Public Demo
 
-`demo/app.py` serves the same pages from the sample data only: visitors cannot run the
-pipeline or use an API key. To host it for free on
+The [live demo](https://finagent-thanhizme.streamlit.app/) runs `demo/app.py`, which serves the same pages from the sample data only: visitors cannot run the
+pipeline or use an API key. To host your own copy for free on
 [Streamlit Community Cloud](https://share.streamlit.io), create an app from this repository
 with `demo/app.py` as the main file. It installs only `demo/requirements.txt` and needs no
 secrets.
