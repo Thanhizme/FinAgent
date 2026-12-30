@@ -41,8 +41,16 @@ FinAgent/
 │       ├── signals/                 # Strategy signals (Buy/Sell/Hold)
 │       ├── backtests/               # Equity curves, trade logs, metrics
 │       └── portfolio/               # Weights and portfolio-level outputs
+├── dashboard/                       # Streamlit presentation layer
+│   ├── charts/                      # Plotly figure builders
+│   ├── views/                       # One module per page
+│   ├── components.py                # Cards, tables, pickers
+│   ├── data.py                      # Cached file access and pipeline runner
+│   ├── theme.py                     # Design tokens and Plotly template
+│   └── universe.py                  # Tickers by market and sector
 ├── modules/
 │   ├── __init__.py        # Package exports
+│   ├── analytics.py       # Descriptive metrics for the dashboard
 │   ├── collector.py       # Stage 1 - Data Collection
 │   ├── processor.py       # Stage 2 - Data Processing & Feature Engineering
 │   ├── visualizer.py      # Stage 3 - Visualization & Reporting
@@ -66,7 +74,7 @@ FinAgent/
 ├── .gitignore
 ├── requirements.txt
 ├── main.py                # Pipeline entry point
-├── web_app.py             # Local Streamlit dashboard
+├── web_app.py             # Dashboard entry point and page navigation
 └── README.md
 ```
 
@@ -266,7 +274,7 @@ executed by `run_pipeline()` which saves the result to `data/processed/`.
 
 | Method                               | Description                                                                                                   |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `handle_missing_values(strategy)`    | `ffill` then `bfill` for price series                                                                         |
+| `handle_missing_values(strategy)`    | `ffill` then `bfill` for price series; statements keep their gaps                                             |
 | `remove_duplicates()`                | Deduplicates on `(date, ticker)` with logging                                                                 |
 | `normalise_types()`                  | Casts `date` to datetime, auto-detects and casts all numeric-like columns to float64, strips currency symbols |
 | `detect_outliers(method, threshold)` | IQR method on `daily_return`; flags an `is_outlier` boolean column                                            |
@@ -310,6 +318,16 @@ executed by `run_pipeline()` which saves the result to `data/processed/`.
 | -------------------------------------- | ------------------------------------------------------- |
 | `calc_correlation_matrix(other_dfs)`   | Pairwise return correlation across assets               |
 | `calc_relative_strength(benchmark_df)` | Ratio of stock cumulative return to benchmark (RS Line) |
+
+**Fundamental periods:**
+
+| Metric                               | Basis                                                        |
+| ------------------------------------ | ------------------------------------------------------------ |
+| `revenue_growth`                     | Latest quarter vs the same quarter one year earlier          |
+| `roe`, `roa`                         | Trailing twelve-month net income over latest balance sheet   |
+| Turnover, DSO, DIO, DPO, CCC         | Quarterly flows annualised to match a 365-day year           |
+
+A metric is `NaN` when a quarter it needs was not reported.
 
 **News processing:**
 
@@ -411,13 +429,20 @@ Run the local dashboard with:
 python -m streamlit run web_app.py
 ```
 
-Dashboard highlights:
+| Page             | What it shows                                                                                                                                  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**     | Every loaded stock with period returns, trend, 52-week position, RSI and volatility                                                            |
+| **Stock**        | Candles with overlays, RSI/MACD panels and event markers; drawdown, return distribution, monthly heatmap; quarterly results, margins, valuation |
+| **Compare**      | 2 to 8 stocks from one market: performance, 20 risk metrics, fundamentals, valuation, correlation and efficient frontier                       |
+| **Macro & News** | US and Vietnamese indicators, sensitivity of a stock to macro moves, headline sentiment and topics                                             |
+| **AI Analysis**  | Gemini briefing for one stock or a pair                                                                                                        |
+| **Data**         | Load or refresh tickers with live pipeline progress                                                                                            |
 
-- Ticker selection (dropdown from processed files or manual input)
-- Run/Refresh pipeline directly from sidebar
-- Price & Volume tab with timeframe-aware charts
-- Oscillators tab with Returns Distribution and Correlation Heatmap
-- VaR 95% and VaR 99% quick risk metrics
+Load the tickers you want to compare in a single run. Each run replaces the shared benchmark,
+macro and news files, so a benchmark is only available for the market loaded last.
+
+To add a page, create a module with a `render()` function in `dashboard/views/` and register it
+in `web_app.py`.
 
 ---
 
