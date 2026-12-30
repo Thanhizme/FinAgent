@@ -41,6 +41,12 @@ def _load(name: str) -> pd.DataFrame | None:
     return None if frame.empty else frame
 
 
+def version(ticker: str) -> tuple[float, ...]:
+    """Modification times of a ticker's files, to tell fresh results from stale ones."""
+    paths = (PROCESSED_DIR / f"{ticker}{suffix}_processed.csv" for suffix in ("", "_fundamental"))
+    return tuple(p.stat().st_mtime for p in paths if p.exists())
+
+
 def prices(ticker: str) -> pd.DataFrame | None:
     return _load(ticker)
 

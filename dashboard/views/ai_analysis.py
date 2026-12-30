@@ -50,7 +50,8 @@ def render() -> None:
         st.warning(f"No financial statements for {', '.join(without_statements)}, which the analysis needs.")
 
     cache = st.session_state.setdefault("ai_analysis_cache", {})
-    cache_key = (ticker, peer)
+    # Reloading data must not leave an analysis of the old figures on screen.
+    cache_key = tuple((t, data.version(t)) for t in (ticker, peer) if t)
     if st.button("Generate analysis", type="primary", disabled=not ready or bool(without_statements)):
         try:
             with st.spinner("Gemini is writing the analysis. This can take a minute."):
