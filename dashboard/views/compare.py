@@ -276,7 +276,8 @@ def _valuation(tickers, snapshots, full, colors, symbol) -> None:
         return
     ui.chart_card("Valuation multiples", fundamental_charts.metric_bars(
         [r[:3] for r in rows[1:4]], tickers, colors), key="compare_multiples",
-        caption="Multiples use the market price from the last data load.")
+        caption="Multiples use the market price from the last data load. N/A means negative earnings or "
+                "equity, a missing quarter, or statements in another currency than the share price.")
     dcf = pd.DataFrame({
         "price": {t: snapshots[t]["dcf_price"] / (1 + snapshots[t]["dcf_upside"]) for t in tickers},
         "dcf": {t: snapshots[t]["dcf_price"] for t in tickers},

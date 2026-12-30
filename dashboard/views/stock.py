@@ -66,7 +66,7 @@ def render() -> None:
 
 
 def _technical(ticker: str, frame: pd.DataFrame, year_range: tuple[float, float]) -> None:
-    a, b, c, d = st.columns([1.3, 1.95, 1.7, 1.4])
+    a, b, c, d = st.columns([1.6, 1.95, 1.55, 1.3])
     timeframe = a.segmented_control("Bars", ["Daily", "Weekly", "Monthly"], default="Daily",
                                     key="stock_bars", required=True)
     period = b.segmented_control("Range", RANGES, default="6M", key="stock_range", required=True)
@@ -227,8 +227,10 @@ def _sector_valuation(ticker: str, snapshot: dict[str, float]) -> None:
         if t in loaded and data.fundamentals(t) is not None
     }
     if not peers:
+        known = universe.sector_peers(ticker)
         ui.chart_card("Valuation against sector peers", None, key="fund_sector",
-                      empty=f"Load other {sector} tickers on the Data page to compare valuations.")
+                      empty=f"Load other {sector} tickers on the Data page to compare valuations." if known else
+                      f"{ticker} is not in the built-in sector list. Use Compare to pick its peers yourself.")
         return
     tickers = [ticker, *list(peers)[: theme.MAX_SERIES - 1]]
     snapshots = {ticker: snapshot, **peers}
