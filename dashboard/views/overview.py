@@ -58,11 +58,11 @@ def render() -> None:
     benchmark = data.benchmark(market)
     if benchmark is not None:
         index_closes = analytics.close_series(benchmark)
-        index_card = (universe.benchmark_name(market), f"{index_closes.iloc[-1]:,.0f}",
+        index_card = (data.benchmark_name(market), f"{index_closes.iloc[-1]:,.0f}",
                       f"Close on {index_closes.index[-1]:%d %b %Y}",
                       f.signed_percent(index_closes.pct_change().iloc[-1], 2))
     else:
-        index_card = (universe.benchmark_name(market), f.MISSING,
+        index_card = (data.benchmark_name(market), f.MISSING,
                       "The last data load covered the other market.")
     best, worst = table.loc[table["1D"].idxmax()], table.loc[table["1D"].idxmin()]
     ui.metric_row([

@@ -507,7 +507,7 @@ class DataVisualizer:
 
             if "beta" not in out.columns and "ticker" in out.columns:
                 ticker_values = out["ticker"].dropna().astype(str).str.upper().unique()
-                if len(ticker_values) == 1 and ticker_values[0] in {"^VNINDEX", "VNINDEX", "^GSPC"}:
+                if len(ticker_values) == 1 and ticker_values[0] in {"^VNINDEX", "VNINDEX", "^SP500TR", "^GSPC"}:
                     out["beta"] = 1.0
 
             return out

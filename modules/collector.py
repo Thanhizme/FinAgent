@@ -52,7 +52,7 @@ class DataCollector:
     """
 
     _BENCHMARK_TICKER = {
-        "GLOBAL": "^GSPC",
+        "GLOBAL": "^SP500TR",
         "VN":     "^VNINDEX",
     }
 
@@ -483,7 +483,9 @@ class DataCollector:
         """
         if self.market == "VN":
             return ["^VNINDEX", "VNINDEX", "VNINDEX.VN", "^VNI"]
-        return ["^GSPC"]
+        # Stock prices include reinvested dividends, so compare them with the
+        # total return index. The price index is only a fallback.
+        return ["^SP500TR", "^GSPC"]
 
     def _build_vnindex_proxy(self) -> pd.DataFrame:
         """Build a synthetic VNINDEX series from liquid VN large-cap constituents."""
@@ -844,7 +846,7 @@ class DataCollector:
     def fetch_benchmark(self):
         """
         Schema (benchmark_df): date, ticker, open, high, low, close, volume
-        GLOBAL -> ^GSPC | VN -> vnstock official VNINDEX, then yfinance candidates, then proxy
+        GLOBAL -> ^SP500TR, then ^GSPC | VN -> vnstock official VNINDEX, then yfinance candidates, then proxy
         """
         if self.market == "VN":
             official_df = self._fetch_vnindex_official()

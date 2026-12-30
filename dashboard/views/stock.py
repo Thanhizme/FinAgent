@@ -49,7 +49,7 @@ def render() -> None:
         ("RSI 14", f.number(latest.get("rsi_14"), 0),
          "Above 70 is often read as overbought, below 30 as oversold."),
         ("Beta (60D)", f.number(latest.get("beta")),
-         f"Sensitivity to {universe.benchmark_name(market)} over 60 sessions."),
+         f"Sensitivity to {data.benchmark_name(market)} over 60 sessions."),
     ])
 
     technical_tab, risk_tab, fundamental_tab, data_tab = st.tabs(
@@ -127,7 +127,7 @@ def _risk(ticker: str, market: str, closes: pd.Series) -> None:
     ])
 
     benchmark_frame = data.benchmark(market)
-    name = universe.benchmark_name(market)
+    name = data.benchmark_name(market)
     lines = window.to_frame(ticker)
     note = f"{name} is not loaded. Reload this ticker on the Data page to compare."
     if benchmark_frame is not None:
@@ -137,6 +137,7 @@ def _risk(ticker: str, market: str, closes: pd.Series) -> None:
         if len(lines) < len(window):
             note = (f"Shows only the dates {name} covers, not the whole period. "
                     "Reload this ticker to fill the gap.")
+    note = " ".join(filter(None, [note, data.benchmark_note(market)])) or None
     lines = lines / lines.iloc[0] - 1 if not lines.empty else lines
     fig = risk_charts.multi_line(lines, {ticker: theme.ACCENT}, baseline=0) if len(lines) > 1 else None
     ui.chart_card(f"Cumulative return against {name}", fig, key="stock_cumulative",

@@ -61,7 +61,7 @@ def render() -> None:
         st.caption("Some tickers were last updated on different days, so the comparison stops at the "
                    "earliest one. Reload them together to bring all of them up to date.")
 
-    name = universe.benchmark_name(market)
+    name = data.benchmark_name(market)
     benchmark_frame = data.benchmark(market)
     benchmark = None
     if benchmark_frame is not None:
@@ -71,6 +71,8 @@ def render() -> None:
     if benchmark is None:
         st.caption(f"{name} does not cover this window, so benchmark metrics are hidden. "
                    "Reload the selection to add it.")
+    elif data.benchmark_note(market):
+        st.caption(data.benchmark_note(market))
 
     colors = theme.series_colors(tickers)
     snapshots = {t: data.snapshot(t) for t in tickers}

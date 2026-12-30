@@ -134,6 +134,20 @@ def benchmark(market: str) -> pd.DataFrame | None:
     return frame if stored == market else None
 
 
+def benchmark_name(market: str) -> str:
+    """Name of the stored index. TR marks the version that reinvests dividends."""
+    name, frame = universe.benchmark_name(market), benchmark(market)
+    return f"{name} TR" if frame is not None and frame["ticker"].iloc[-1] == "^SP500TR" else name
+
+
+def benchmark_note(market: str) -> str | None:
+    """Warn when the index leaves out the dividends that stock prices include."""
+    name = benchmark_name(market)
+    if benchmark(market) is None or name.endswith(" TR"):
+        return None
+    return f"{name} excludes dividends while stock prices include them, which slightly favours the stocks."
+
+
 def _is_peer_only(ticker: str) -> bool:
     return (RAW_DIR / f"peer_{ticker}.csv").exists() and not (RAW_DIR / f"{ticker}_prices.csv").exists()
 
