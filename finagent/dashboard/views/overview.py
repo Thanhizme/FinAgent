@@ -33,7 +33,7 @@ def _change_color(value: float) -> str:
 
 def render() -> None:
     markets = [m for m in universe.SECTORS if data.loaded_tickers(m)]
-    ui.page_header("Market overview", "Your stocks at a glance: what moved, how much, and the latest news")
+    ui.page_header("Market overview", "Your stocks at a glance: what moved, and by how much")
     if not markets:
         ui.empty_workspace()
         return

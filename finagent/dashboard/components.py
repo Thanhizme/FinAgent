@@ -309,6 +309,12 @@ def as_of_picker() -> None:
         elif not first <= day.date() <= last:
             st.session_state["_asof_note"] = (f"The link asks for {asked[:20]}. The data covers {first:%d %b %Y} to "
                                               f"{last:%d %b %Y}, so the nearest day is shown.")
+    # Whoever was on the latest day stays there when a data load brings a later one.
+    before = st.session_state.get("_last_session")
+    if before and before != last and st.session_state.get("as_of_day") is None and not asked:
+        st.session_state.pop("as_of_input", None)
+        st.session_state.pop("_saved_as_of_input", None)
+    st.session_state["_last_session"] = last
     remember("as_of_input", last)
     chosen = st.session_state["as_of_input"] or last
     st.session_state["as_of_input"] = min(max(chosen, first), last)
