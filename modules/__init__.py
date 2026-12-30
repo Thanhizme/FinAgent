@@ -1,4 +1,4 @@
-﻿"""
+"""
 FinAgent Modules Package
 ------------------------
 Exposes the four core pipeline modules:
@@ -8,24 +8,28 @@ Exposes the four core pipeline modules:
   - ai_agent    : LLM-powered natural language analysis
 """
 
-from .collector import DataCollector
-from .processor import DataProcessor
-from .visualizer import DataVisualizer
-from .ai_agent import AnalysisAgent, AIAgent
-from .quant_strategy import QuantStrategy
-from .backtester import Backtester
-from .portfolio import PortfolioOptimizer
-from .risk_manager import RiskManager
+from importlib import import_module
 
-__all__ = [
-  "DataCollector",
-  "DataProcessor",
-  "DataVisualizer",
-  "AnalysisAgent",
-  "AIAgent",
-  "QuantStrategy",
-  "Backtester",
-  "PortfolioOptimizer",
-  "RiskManager",
-]
+# Exported name -> module that defines it. Loaded on first access so that using
+# one module does not import every data client and optimiser in the package.
+_EXPORTS = {
+    "DataCollector": "collector",
+    "DataProcessor": "processor",
+    "DataVisualizer": "visualizer",
+    "AnalysisAgent": "ai_agent",
+    "AIAgent": "ai_agent",
+    "QuantStrategy": "quant_strategy",
+    "Backtester": "backtester",
+    "PortfolioOptimizer": "portfolio",
+    "RiskManager": "risk_manager",
+}
 
+__all__ = list(_EXPORTS)
+
+
+def __getattr__(name: str):
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(f".{_EXPORTS[name]}", __name__), name)
+    globals()[name] = value
+    return value
