@@ -517,15 +517,16 @@ class DataProcessor:
         )
         return self
 
-    def _spans_quarters(self, quarters: int) -> pd.Series:
-        """Flag rows whose N-th previous row is really N quarters older.
+    def _follows_quarters(self, steps: int) -> pd.Series:
+        """Flag rows whose last N steps are each one quarter long.
 
-        Statement history can have missing quarters, so a positional shift alone
-        would silently compare the wrong periods.
+        Statement history can have missing or repeated quarters, so a positional
+        window alone would silently sum the wrong periods.
         """
         dates = pd.to_datetime(self.df['date'], errors='coerce')
-        expected = pd.Timedelta(days=quarters * 365.25 / QUARTERS_PER_YEAR)
-        return (dates - dates.shift(quarters) - expected).abs() <= QUARTER_SPAN_TOLERANCE
+        quarter = pd.Timedelta(days=365.25 / QUARTERS_PER_YEAR)
+        regular = (dates.diff() - quarter).abs() <= QUARTER_SPAN_TOLERANCE
+        return regular.rolling(steps, min_periods=steps).sum() == steps
 
     def _same_quarter_last_year(self, column: str) -> pd.Series:
         """Look up the value reported about one year earlier, by date."""
@@ -542,7 +543,7 @@ class DataProcessor:
         if column not in self.df.columns:
             return pd.Series(np.nan, index=self.df.index)
         total = self.df[column].rolling(QUARTERS_PER_YEAR, min_periods=QUARTERS_PER_YEAR).sum()
-        return total.where(self._spans_quarters(QUARTERS_PER_YEAR - 1))
+        return total.where(self._follows_quarters(QUARTERS_PER_YEAR - 1))
 
     def engineer_fundamental_features(
         self,

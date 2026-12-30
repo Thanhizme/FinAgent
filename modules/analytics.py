@@ -322,10 +322,9 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
 
     dates = pd.to_datetime(data["date"], errors="coerce")
     recent = data.tail(QUARTERS_PER_YEAR)
-    consecutive = (
-        len(recent) == QUARTERS_PER_YEAR
-        and abs((dates.iloc[-1] - dates.iloc[-QUARTERS_PER_YEAR]).days - 274) <= 20
-    )
+    # Check every step: a repeated quarter could otherwise hide a missing one.
+    steps = dates.tail(QUARTERS_PER_YEAR).diff().dropna().dt.days
+    consecutive = len(recent) == QUARTERS_PER_YEAR and bool(steps.between(71, 111).all())
 
     def ttm(values: pd.Series) -> float:
         if not consecutive:
@@ -344,7 +343,7 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
         return None if pd.isna(value) else str(value)
 
     def positive(column: str) -> float:
-        # Negative equity turns these ratios negative, which would rank as "best".
+        # Losses or negative equity turn these ratios negative, which would rank as "best".
         value = last(column)
         return value if value >= 0 else np.nan
 
@@ -362,7 +361,8 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
     return {
         **{k: last(k) for k in (
             "revenue_growth", "roe", "roa", "current_ratio",
-            "interest_coverage", "cash_conversion_cycle", "market_cap", "pe")},
+            "interest_coverage", "cash_conversion_cycle", "market_cap")},
+        "pe": positive("pe"),
         "debt_to_equity": positive("debt_to_equity"),
         "pb": pb if same_currency else np.nan,
         "gross_margin": ratio(ttm(_numeric(data, "gross_profit")), revenue),
