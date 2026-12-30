@@ -38,13 +38,15 @@ def render() -> None:
     if data.is_demo():
         _samples()
         return
-    ticker = ui.ticker_picker()
+    left, right = st.columns(2)
+    with left:
+        ticker = ui.ticker_picker()
     if ticker is None:
         ui.empty_workspace()
         return
     peers = [t for t in data.loaded_tickers(universe.market_of(ticker)) if t != ticker]
-    peer = st.selectbox("Compare with (optional)", [None, *peers], key=f"ai_peer_{ticker}",
-                        format_func=lambda t: t or "No comparison")
+    peer = right.selectbox("Compare with (optional)", [None, *peers], key=f"ai_peer_{ticker}",
+                           format_func=lambda t: ui.stock_label(t) if t else "No comparison")
 
     ready = _has_gemini_key()
     if not ready:
@@ -68,13 +70,31 @@ def render() -> None:
 
     analysis = cache.get(cache_key)
     if not analysis:
-        st.info("Nothing generated yet for this selection.")
+        _promise(ticker, peer)
         return
     st.caption(f"Model {analysis.get('model_used', MODEL)} · AI output can be wrong. Check figures "
                "against the Stock and Compare pages.")
     if analysis.get("fallback_reason"):
         st.warning(f"Fallback used: {analysis['fallback_reason']}")
     _show({k: analysis.get(k) for k in SECTIONS if peer or k != "peer_comparison"})
+
+
+def _promise(ticker: str, peer: str | None) -> None:
+    """What a click will produce, and from what."""
+    frame, statements, news = data.prices(ticker), data.fundamentals(ticker), data.news()
+    count = 0 if news is None else int(news["ticker"].isin([ticker, peer]).sum())
+    with st.container(border=True, key="card_ai_promise"):
+        st.markdown("**What you get**")
+        st.markdown(
+            "- **Executive summary**: the case for and against in a few lines\n"
+            "- **Macro**: rates, inflation, growth and oil, and what they mean for the company\n"
+            "- **Financial health**: profitability, liquidity, debt and cash flow\n"
+            "- **Valuation**: multiples and the DCF estimate"
+            + (f"\n- **Peer comparison**: {ticker} against {peer}" if peer else
+               ". Choose a second stock above to add a comparison"))
+        st.caption(f"The model reads {0 if frame is None else len(frame)} sessions of prices, "
+                   f"{0 if statements is None else len(statements)} quarters of statements and {count} headlines. "
+                   "It takes about a minute and is kept until you close the page.")
 
 
 def _samples() -> None:
