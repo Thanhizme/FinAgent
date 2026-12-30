@@ -45,7 +45,7 @@ def render(ticker: str, symbol: str, closes: pd.Series) -> None:
     years = b.segmented_control("Forecast years", [5, 10], required=True, **ui.kept(keys["years"], 5))
     c.button("Reset", on_click=reset, width="stretch", key="dcf_reset")
     a, b, c = st.columns(3)
-    growth = a.slider("Growth in the forecast years (%)", -10.0, 40.0, step=0.5, **ui.kept(keys["growth"], 5.0))
+    growth = a.slider("Growth in the forecast years (%)", -10.0, 40.0, step=0.5, format="%.1f", **ui.kept(keys["growth"], 5.0))
     discount = b.slider("Discount rate (%)", 6.0, 20.0, step=0.25, **ui.kept(keys["discount"], default_discount),
                         help=f"Return shareholders require. Starts at {RISK_FREE}% + {beta:.2f} x "
                              f"{EQUITY_PREMIUM}%, where {beta:.2f} is the beta over all loaded history, "

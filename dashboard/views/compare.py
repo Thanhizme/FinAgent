@@ -34,9 +34,10 @@ def render() -> None:
     missing = [t for t, frame in frames.items() if frame is None or t not in loaded]
     if missing:
         note, action = st.columns([4, 1], vertical_alignment="center")
-        note.warning(f"No data yet for {', '.join(missing)}. Loading refreshes the whole selection "
-                     "so every ticker covers the same dates.")
-        if action.button("Load data", type="primary", width="stretch", key="compare_load"):
+        advice = ("The demo only has its sample stocks." if data.is_demo() else
+                  "Loading refreshes the whole selection so every ticker covers the same dates.")
+        note.warning(f"No data yet for {', '.join(missing)}. {advice}")
+        if not data.is_demo() and action.button("Load data", type="primary", width="stretch", key="compare_load"):
             ui.run_and_report(tickers, *ui.default_window())
         tickers = [t for t in tickers if t not in missing]
         if len(tickers) < 2:

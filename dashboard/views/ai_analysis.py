@@ -43,7 +43,9 @@ def render() -> None:
                         format_func=lambda t: t or "No comparison")
 
     ready = _has_gemini_key()
-    if not ready:
+    if data.is_demo():
+        st.info("The analysis needs a Gemini key, so it only runs on your own computer.")
+    elif not ready:
         st.warning("Gemini is not configured. Add GEMINI_API_KEY to your .env file and reload this page.")
     without_statements = [t for t in (ticker, peer) if t and data.fundamentals(t) is None]
     if without_statements:
@@ -91,6 +93,8 @@ def _generate(ticker: str, peer: str | None) -> dict:
 
 
 def _has_gemini_key() -> bool:
+    if data.is_demo():
+        return False
     load_dotenv(data.APP_DIR / ".env", override=True)
     names = [n for n in os.environ if re.fullmatch(r"GEMINI_API_KEYS?(_\d+)?", n)]
     keys = [k.strip() for n in names for k in re.split(r"[,;\r\n]+", os.environ[n])]

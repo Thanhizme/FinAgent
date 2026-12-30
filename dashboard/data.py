@@ -18,6 +18,7 @@ from modules import analytics
 APP_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = APP_DIR / "data" / "processed" / "processed_data"
 RAW_DIR = APP_DIR / "data" / "raw"
+SAMPLE_DIR = APP_DIR / "data" / "sample"
 SHARED_FILES = ("benchmark", "industry", "macro", "news")
 
 
@@ -31,8 +32,27 @@ def _read(path: str, modified: float) -> pd.DataFrame:
     return frame
 
 
+def is_demo() -> bool:
+    """Read-only mode for a public deployment, set by demo/app.py."""
+    return os.environ.get("FINAGENT_DEMO") == "1"
+
+
+def using_sample() -> bool:
+    """Whether pages show the bundled sample: in the demo, and until the first data load."""
+    return is_demo() or not _tickers_in(PROCESSED_DIR)
+
+
+def _folder() -> Path:
+    return SAMPLE_DIR if using_sample() else PROCESSED_DIR
+
+
+def _tickers_in(folder: Path) -> list[str]:
+    names = {p.name.removesuffix("_processed.csv") for p in folder.glob("*_processed.csv")}
+    return sorted(n for n in names if not n.startswith(SHARED_FILES) and not n.endswith("_fundamental"))
+
+
 def _load(name: str) -> pd.DataFrame | None:
-    path = PROCESSED_DIR / f"{name}_processed.csv"
+    path = _folder() / f"{name}_processed.csv"
     if not path.exists():
         return None
     try:
@@ -44,7 +64,8 @@ def _load(name: str) -> pd.DataFrame | None:
 
 def version(ticker: str) -> tuple[float, ...]:
     """Modification times of a ticker's files, to tell fresh results from stale ones."""
-    paths = (PROCESSED_DIR / f"{ticker}{suffix}_processed.csv" for suffix in ("", "_fundamental"))
+    folder = _folder()
+    paths = (folder / f"{ticker}{suffix}_processed.csv" for suffix in ("", "_fundamental"))
     return tuple(p.stat().st_mtime for p in paths if p.exists())
 
 
@@ -154,11 +175,9 @@ def _is_peer_only(ticker: str) -> bool:
 
 def loaded_tickers(market: str | None = None) -> list[str]:
     """Tickers the user loaded, without the peers the pipeline fetches on its own."""
-    if not PROCESSED_DIR.exists():
-        return []
-    names = {p.name.removesuffix("_processed.csv") for p in PROCESSED_DIR.glob("*_processed.csv")}
-    tickers = sorted(n for n in names if not n.startswith(SHARED_FILES) and not n.endswith("_fundamental"))
-    tickers = [t for t in tickers if not _is_peer_only(t)]
+    tickers = _tickers_in(_folder())
+    if not using_sample():
+        tickers = [t for t in tickers if not _is_peer_only(t)]
     return [t for t in tickers if market is None or universe.market_of(t) == market]
 
 

@@ -1,0 +1,7 @@
+# The demo only reads sample files, so it needs far less than the pipeline.
+numpy==2.4.4
+pandas==3.0.3
+plotly==6.7.0
+python-dotenv==1.2.2
+scipy==1.17.1
+streamlit==1.57.0

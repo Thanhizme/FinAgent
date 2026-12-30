@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from dashboard import components as ui
 from dashboard import theme
 from dashboard.views import ai_analysis, compare, data_manager, market_context, overview, stock
 
@@ -24,4 +25,6 @@ PAGES = {
 }
 
 st.session_state["stock_page"] = PAGES["Markets"][1]
-st.navigation(PAGES).run()
+page = st.navigation(PAGES)
+ui.sample_notice()
+page.run()

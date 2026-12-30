@@ -103,7 +103,8 @@ def _macro() -> None:
 def _news() -> None:
     news = data.news()
     if news is None:
-        st.info("No news yet. Add NEWS_API_KEY to your .env file, then load data to collect headlines.")
+        st.info("The sample data has no headlines." if data.using_sample() else
+                "No news yet. Add NEWS_API_KEY to your .env file, then load data to collect headlines.")
         return
     first, last = news["date"].min(), news["date"].max()
     st.caption(f"Headlines from {first:%d %b %Y} to {last:%d %b %Y}, collected by a past data load. Sentiment "

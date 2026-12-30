@@ -14,9 +14,11 @@ MAX_PER_RUN = 12
 
 
 def render() -> None:
-    ui.page_header("Data", "Load tickers into your workspace or bring them up to date")
+    ui.page_header("Data", "The stocks in this demo" if data.is_demo() else
+                   "Load tickers into your workspace or bring them up to date")
     ui.load_result()
-    _loader()
+    if not data.is_demo():
+        _loader()
     _workspace()
     logs = st.session_state.get("pipeline_logs")
     if logs:

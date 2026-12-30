@@ -147,6 +147,16 @@ def default_window() -> tuple[date, date]:
     return end - timedelta(days=730), end
 
 
+def sample_notice() -> None:
+    """Say so when the pages show the bundled sample instead of the user's own data."""
+    if not data.using_sample() or not data.loaded_tickers():
+        return
+    last = max(data.prices(t)["date"].iloc[-1] for t in data.loaded_tickers())
+    action = ("This is a read-only demo. Run FinAgent on your computer to load other stocks." if data.is_demo()
+              else "Load your own stocks on the **Data** page to replace it.")
+    st.caption(f":material/dataset: Sample data to {last:%d %b %Y}. {action}")
+
+
 def empty_workspace() -> None:
     st.info("No market data yet. Open **Data** in the sidebar to load your first tickers.")
 
