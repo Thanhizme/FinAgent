@@ -38,8 +38,8 @@ def main() -> None:
 def _load(args: argparse.Namespace, folder: Path) -> None:
     import pandas as pd
 
-    import main as pipeline
-    from modules import collector, processor
+    from finagent.pipeline import runner as pipeline
+    from finagent.pipeline import collector, processor
 
     # Keep the user's own workspace untouched when the demo runs on a computer that has one.
     collector.RAW_DATA_DIR = processor.PROCESSED_DATA_DIR = pipeline.PROCESSED_DATA_DIR = folder

@@ -104,15 +104,18 @@ collector.py          processor.py          visualizer.py         portfolio, ris
 ```
 
 ```
-main.py        Pipeline entry point
-web_app.py     Dashboard entry point
-modules/       Collection, processing, metrics, AI and quant
-dashboard/     Streamlit pages, charts and theme
-demo/          Public demo: entry point and on-demand loader
-data/sample/   Data shown before the first load
-scripts/       Builders for the sample data and example analyses
-cleanup/       Remove generated files
-docs/          Reference and screenshots
+main.py              Pipeline entry point
+web_app.py           Dashboard entry point
+finagent/
+  pipeline/          Collect, process and chart the data
+  analysis/          Metrics shared by the pages, and the AI analysis
+  quant/             Signals, backtest, portfolio and risk overlay
+  dashboard/         Streamlit pages, charts and theme
+  paths.py           Every data folder in one place
+demo/                Public demo: entry point and on-demand loader
+data/sample/         Data shown before the first load
+scripts/             Build the sample data, remove generated files
+docs/                Reference, design notes per stage and screenshots
 ```
 
 Command line options, modules, file formats and data sources are in the [reference](docs/reference.md).

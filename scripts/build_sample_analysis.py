@@ -17,8 +17,8 @@ os.environ["FINAGENT_DEMO"] = "1"  # Read the sample, never the user's own works
 
 from dotenv import load_dotenv  # noqa: E402
 
-from dashboard import data  # noqa: E402
-from dashboard.views import ai_analysis  # noqa: E402
+from finagent.dashboard import data  # noqa: E402
+from finagent.dashboard.views import ai_analysis  # noqa: E402
 
 
 def main() -> None:

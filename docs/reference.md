@@ -1,7 +1,7 @@
 # Reference
 
 Details behind the [README](../README.md): command line, modules, file formats and data sources.
-The design notes written for each stage are in [`notebooks/docs/`](../notebooks/docs/).
+The design notes written for each stage are in [`docs/stages/`](stages/).
 
 - [Command line](#command-line)
 - [Modules](#modules)
@@ -40,7 +40,7 @@ python main.py --tickers FPT VCB --skip-quant
 
 ## Modules
 
-### collector.py — Data Collection
+### pipeline/collector.py — Data Collection
 
 `DataCollector` fetches raw financial data from multiple sources and saves
 everything to `data/raw/` as CSV files.
@@ -76,7 +76,7 @@ kept. Articles that pass the filter carry one of eight `event_type` labels:
 2. Drops rows where all value columns are NaN.
 3. Sorts by `date` ascending.
 
-### processor.py — Data Cleaning & Feature Engineering
+### pipeline/processor.py — Data Cleaning & Feature Engineering
 
 `DataProcessor` is initialised with a single raw DataFrame and a ticker
 symbol. All methods return `self` for chaining. The full pipeline is
@@ -154,7 +154,7 @@ removes duplicate headlines, encodes sentiment (`positive=1`, `neutral=0`,
 | `run_pipeline()`          | Runs all cleaning + feature engineering steps; returns processed DataFrame |
 | `run_pipeline_and_save()` | Runs pipeline and saves result to `data/processed/<TICKER>_processed.csv`  |
 
-### visualizer.py — Visualisation
+### pipeline/visualizer.py — Visualisation
 
 Generates chart files and saves them to `data/processed/visualization/`.
 
@@ -170,7 +170,7 @@ Notes:
 - Returns distribution includes risk marker lines (Return=0, Mean, Median, VaR 95%, VaR 99%) and a dedicated right-side legend panel.
 - KDE rendering includes a fallback smoothed density line when SciPy KDE is not stable for a given sample.
 
-### ai_agent.py — AI Analysis
+### analysis/ai_agent.py — AI Analysis
 
 Builds structured JSON context from processed DataFrames and submits
 grounded prompts to the configured LLM provider.
@@ -218,10 +218,10 @@ Generated files are exported to `data/processed/visualization/` as both HTML and
 
 | Folder | Written by |
 | --- | --- |
-| `data/quant_outputs/signals/` | `quant_strategy.py`: Buy, Sell or Hold signals |
-| `data/quant_outputs/backtests/` | `backtester.py`: equity curve, trade log and metrics |
-| `data/quant_outputs/portfolio/` | `portfolio.py`: weights and portfolio results |
-| `data/quant_outputs/risk/` | `risk_manager.py`: exposure, equity and metrics after the risk rules |
+| `data/quant_outputs/signals/` | `quant/strategy.py`: Buy, Sell or Hold signals |
+| `data/quant_outputs/backtests/` | `quant/backtester.py`: equity curve, trade log and metrics |
+| `data/quant_outputs/portfolio/` | `quant/portfolio.py`: weights and portfolio results |
+| `data/quant_outputs/risk/` | `quant/risk_manager.py`: exposure, equity and metrics after the risk rules |
 
 ## Sample data
 

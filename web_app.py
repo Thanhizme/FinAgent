@@ -1,17 +1,15 @@
 """FinAgent dashboard entry point. Run with ``streamlit run web_app.py``."""
 
-from pathlib import Path
-
 import streamlit as st
 
-from dashboard import components as ui
-from dashboard import theme
-from dashboard.views import ai_analysis, compare, data_manager, market_context, overview, stock
+from finagent.dashboard import components as ui
+from finagent.dashboard import theme
+from finagent.dashboard.views import ai_analysis, compare, data_manager, market_context, overview, stock
 
 st.set_page_config(page_title="FinAgent", page_icon=":material/monitoring:", layout="wide")
 theme.inject_css()
 
-# To add a page, create a module in dashboard/views with a render() function
+# To add a page, create a module in finagent/dashboard/views with a render() function
 # and register it here.
 PAGES = {
     "Markets": [
@@ -26,7 +24,7 @@ PAGES = {
     ],
 }
 
-st.logo(str(Path(__file__).with_name("dashboard") / "logo.svg"), size="large")
+st.logo(str(theme.LOGO), size="large")
 st.session_state["stock_page"] = PAGES["Markets"][1]
 page = st.navigation(PAGES)
 st.sidebar.caption("Built by Phạm Quang Tiến Thành · [Code on GitHub](https://github.com/Thanhizme/FinAgent)")
