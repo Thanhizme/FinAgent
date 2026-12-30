@@ -41,13 +41,15 @@ SECTORS: dict[str, dict[str, list[str]]] = {
     },
 }
 
+FINANCIAL_INDUSTRIES = ("Banks", "Insurance", "Capital Markets", "Asset Management", "Mortgage")
+
 _LOOKUP = {
     ticker: (market, sector)
     for market, sectors in SECTORS.items()
     for sector, tickers in sectors.items()
     for ticker in tickers
 }
-_TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
+_TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9\-]{0,11}$")
 
 
 def market_of(ticker: str) -> str:
@@ -58,8 +60,14 @@ def sector_of(ticker: str) -> str:
     return _LOOKUP.get(ticker, ("", "Unclassified"))[1]
 
 
-def is_financial(ticker: str) -> bool:
-    """Banks, brokers and insurers, whose statements do not fit industrial ratios."""
+def is_financial(ticker: str, industry: str | None = None) -> bool:
+    """Banks, brokers and insurers, whose statements do not fit industrial ratios.
+
+    ``industry`` from the data source wins over the sector list: it covers symbols
+    outside the list and leaves out card networks such as Visa.
+    """
+    if industry:
+        return industry.startswith(FINANCIAL_INDUSTRIES)
     return sector_of(ticker) in {"Banking", "Financials", "Financial Services", "Insurance"}
 
 
@@ -87,6 +95,8 @@ def parse_tickers(raw: str) -> tuple[list[str], list[str]]:
     for item in re.split(r"[\s,;]+", raw.upper()):
         if not item:
             continue
+        # Yahoo writes share classes with a dash: BRK.B is BRK-B.
+        item = re.sub(r"\.([A-Z])$", r"-\1", item)
         bucket = valid if _TICKER_PATTERN.match(item) else rejected
         if item not in bucket:
             bucket.append(item)

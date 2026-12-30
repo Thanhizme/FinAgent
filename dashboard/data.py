@@ -51,8 +51,10 @@ def fundamentals(ticker: str) -> pd.DataFrame | None:
 
 def snapshot(ticker: str) -> dict[str, float]:
     """Latest fundamentals, without the measures that mislead for financial firms."""
-    result = analytics.fundamental_snapshot(fundamentals(ticker))
-    if universe.is_financial(ticker):
+    frame = fundamentals(ticker)
+    result = analytics.fundamental_snapshot(frame)
+    industry = frame["industry"].iloc[-1] if frame is not None and "industry" in frame else None
+    if universe.is_financial(ticker, None if pd.isna(industry) else industry):
         # Deposits and lending run through debt, interest and operating cash flow.
         for key in ("current_ratio", "debt_to_equity", "interest_coverage", "cash_conversion_cycle",
                     "fcf_ttm", "fcf_yield", "dcf_price", "dcf_upside"):
