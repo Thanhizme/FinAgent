@@ -230,7 +230,7 @@ def build_processors(raw_data: dict) -> dict:
             processed["prices"][ticker] = DataProcessor(df=df, ticker=ticker).run_pipeline()
 
     bm_df = raw_data.get("benchmark")
-    if bm_df is not None and not bm_df.empty:
+    if bm_df is not None and len(bm_df) >= MIN_BARS:
         logger.info("  Processing benchmark")
         processed["benchmark"] = DataProcessor(df=bm_df, ticker="benchmark").run_pipeline()
     else:
