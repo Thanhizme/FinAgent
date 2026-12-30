@@ -30,13 +30,12 @@ def render() -> None:
     with header:
         quote, picker = st.columns([2.6, 1], vertical_alignment="top")
     with picker:
-        choose, star = st.columns([4, 1], vertical_alignment="bottom")
-        with choose:
-            ticker = ui.ticker_picker(any_listed=demo)
+        ticker = ui.ticker_picker(any_listed=demo)
         if ticker:
             watched = ticker in data.watchlist()
-            star.button("★" if watched else "☆", key="stock_watch", on_click=data.watch, args=(ticker, not watched),
-                        width="stretch", help="Remove from the watchlist" if watched else "Add to the watchlist")
+            st.button("★ In your watchlist" if watched else "☆ Add to watchlist", key="stock_watch",
+                      on_click=data.watch, args=(ticker, not watched), width="stretch",
+                      help="Click to remove it" if watched else None)
     if ticker is None:
         with quote:
             ui.page_header("Stock", "Price action, risk and fundamentals for one company")
@@ -126,7 +125,11 @@ def _key_figures(ticker: str, market: str, symbol: str, frame: pd.DataFrame,
 def _until(ticker: str) -> str:
     """Which year of earnings the multiples rest on."""
     frame = data.fundamentals(ticker)
-    return "no statements" if frame is None else f"year to {frame['date'].iloc[-1]:%b %Y}"
+    if frame is None:
+        return "no statements"
+    if pd.isna(data.snapshot(ticker)["net_income_ttm"]):
+        return "as given by Yahoo"
+    return f"year to {frame['date'].iloc[-1]:%b %Y}"
 
 
 def _technical(symbol: str, frame: pd.DataFrame, year_range: tuple[float, float]) -> None:
@@ -273,6 +276,8 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
          f"Estimated value against the price if free cash flow grew {data.DCF_GROWTH:.0%} a year. A fast grower "
          "looks expensive here. The DCF model tab shows the growth the price assumes."),
     ])
+    if pd.isna(s["net_income_ttm"]) and pd.notna(s["pe"]) and not data.as_of():
+        st.caption("A quarter is missing on file, so P/S and margins are N/A and the P/E is the one Yahoo gives.")
     if pd.isna(s["revenue_growth"]):
         st.caption("Revenue growth is N/A because the source has no figure for the same quarter last year.")
     ui.metric_row([

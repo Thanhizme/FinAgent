@@ -34,6 +34,7 @@ page = st.navigation(PAGES)
 with st.sidebar:
     ui.stock_search()
 ui.as_of_picker()
+ui.follow_back_button()
 st.sidebar.html("<div class='fa-foot'>Built by Phạm Quang Tiến Thành<br>"
                 "<a href='https://github.com/Thanhizme/FinAgent'>Code on GitHub</a></div>")
 ui.sample_notice()

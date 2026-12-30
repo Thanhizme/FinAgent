@@ -121,6 +121,27 @@ def share_link(name: str, tickers: list[str]) -> None:
         st.query_params.pop(name, None)
 
 
+def follow_back_button() -> None:
+    """Load the page again when Back or Forward leads to another stock on the same page.
+
+    Streamlit changes the address then, but not what the page shows. An address without its stock is only a
+    step on the way to the full one, so Back skips it. Browsers without the Navigation API keep the old behaviour.
+    """
+    st.html("""<script>
+    if (window.navigation && !window.faFollowsBack) {
+        window.faFollowsBack = true;
+        navigation.addEventListener("currententrychange", (event) => {
+            if (event.navigationType !== "traverse") return;
+            const before = new URL(event.from.url);
+            if (before.pathname !== location.pathname || before.search === location.search) return;
+            const needed = { stock: "ticker", compare: "tickers" }[location.pathname.split("/").pop()];
+            if (needed && !new URLSearchParams(location.search).has(needed)) history.back();
+            else location.reload();
+        });
+    }
+    </script>""", unsafe_allow_javascript=True)
+
+
 def metric_row(items: list[tuple]) -> None:
     """Render ``(label, value, help, delta)`` tuples as equal cards."""
     for column, item in zip(st.columns(len(items)), items):
@@ -258,7 +279,9 @@ def as_of_picker() -> None:
         day = pd.to_datetime(asked, format="%Y-%m-%d", errors="coerce")
         if pd.notna(day):
             st.session_state["as_of_input"] = day.date()
-        if pd.isna(day) or not first <= day.date() <= last:
+        if pd.isna(day):
+            st.session_state["_asof_note"] = f"The day in the link, {asked[:20]}, is not a date, so it is ignored."
+        elif not first <= day.date() <= last:
             st.session_state["_asof_note"] = (f"The link asks for {asked[:20]}. The data covers {first:%d %b %Y} to "
                                               f"{last:%d %b %Y}, so the nearest day is shown.")
     remember("as_of_input", last)

@@ -173,9 +173,18 @@ h3 {{ font-size: 1.05rem !important; padding: 1rem 0 0.1rem !important; letter-s
         min-width: 100%;
     }}
 }}
+@media (min-width: 641px) and (max-width: 1250px) {{
+    /* Three cards per row, or two rows of two, so that no figure is cut off. */
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {{ flex-wrap: wrap; }}
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has([data-testid="stMetric"]) {{
+        min-width: calc(33.3% - 1rem); flex: 1 1 calc(33.3% - 1rem);
+    }}
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has([data-testid="stMetric"]):is(
+        :first-child:nth-last-child(4), :first-child:nth-last-child(4) ~ *) {{ min-width: calc(50% - 1rem); }}
+}}
 @media (max-width: 640px) {{
     /* The chart buttons would cover the legend, and pinching does their job. */
-    .modebar {{ display: none !important; }}
+    .modebar, [data-testid="stElementToolbar"] {{ display: none !important; }}
     .block-container {{ padding: 3.4rem 0.9rem 2.5rem; }}
     .fa-strip {{ grid-template-columns: repeat(2, 1fr); }}
     .fa-cell:last-child:nth-child(odd) {{ grid-column: 1 / -1; }}

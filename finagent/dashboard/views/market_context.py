@@ -87,7 +87,9 @@ def _macro() -> None:
                         f"<small>{note}</small></div>")
                 st.plotly_chart(fig, width="stretch", theme=None, key=f"macro_{region}_{column}",
                                 config=ui.PLOT_CONFIG)
-    st.caption("A line with steps holds the last published value until the next release.")
+    note = "" if region != "US" or "us_inflation" in present else \
+        " US inflation needs a price index from a year earlier, which is not on file for this day."
+    st.caption(f"A line with steps holds the last published value until the next release.{note}")
 
     with st.expander("Indicator data"):
         st.dataframe(macro[["date", *present]].iloc[::-1].rename(columns={c: series[c][0] for c in present}),

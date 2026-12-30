@@ -109,7 +109,7 @@ def _samples() -> None:
     if data.as_of():
         st.warning("The examples were written in advance from later data, so they do not follow the day you chose.")
     st.caption(f"Written by {chosen['model']} on {written:%d %b %Y} from data to {data_to:%d %b %Y}, and shown "
-               "unedited. AI output can be wrong. With your own Gemini key you can generate one for any stock.")
+               "unedited. AI output can be wrong, and its P/E is the one Yahoo gave that day. With your own Gemini key you can generate one for any stock.")
     _show(chosen["sections"])
 
 

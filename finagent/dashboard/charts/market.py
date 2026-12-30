@@ -55,4 +55,6 @@ def index_line(lines: pd.DataFrame, name: str) -> go.Figure:
         fig.add_scatter(x=lines.index, y=lines[column], mode="lines", name=column,
                         line=dict(color=theme.SERIES[1], width=1.8), hovertemplate="%{y:+.1%}")
     fig.add_hline(y=0, line=dict(color=theme.MUTED, width=1), opacity=0.4)
+    # A fixed width: measured before the font has loaded, the names would overlap.
+    fig.update_layout(legend=dict(entrywidth=90, entrywidthmode="pixels"))
     return theme.style(fig, 300, theme.percent_ticks(lines.stack()), hovermode="x unified")
