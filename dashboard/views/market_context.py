@@ -40,6 +40,10 @@ FACTOR_LABELS = {
 
 def render() -> None:
     ui.page_header("Macro & News", "What is moving around your stocks")
+    if data.using_sample() and data.news() is None:
+        _macro()
+        st.caption("Headlines appear here once you load your own stocks with a NewsAPI key.")
+        return
     macro_tab, news_tab = st.tabs(["Macro", "News"])
     with macro_tab:
         _macro()
@@ -103,8 +107,7 @@ def _macro() -> None:
 def _news() -> None:
     news = data.news()
     if news is None:
-        st.info("The sample data has no headlines." if data.using_sample() else
-                "No news yet. Add NEWS_API_KEY to your .env file, then load data to collect headlines.")
+        st.info("No news yet. Add NEWS_API_KEY to your .env file, then load data to collect headlines.")
         return
     first, last = news["date"].min(), news["date"].max()
     st.caption(f"Headlines from {first:%d %b %Y} to {last:%d %b %Y}, collected by a past data load. Sentiment "

@@ -100,7 +100,11 @@ def _selection() -> tuple[str, list[str]]:
     market = left.selectbox("Market", list(universe.SECTORS), key="compare_market",
                             on_change=ui.save, args=("compare_market",))
     key = f"compare_tickers_{market}"
-    ui.remember(key, loaded[market][:4])
+    if key not in st.session_state and f"_saved_{key}" not in st.session_state:
+        # Open with the stocks that have the fewest gaps in their statements.
+        gaps = {t: sum(map(pd.isna, data.snapshot(t).values())) for t in loaded[market]}
+        ui.remember(key, sorted(sorted(loaded[market], key=gaps.get)[:4]))
+    ui.remember(key, [])
     # Manually loaded symbols are not part of the built-in universe.
     options = sorted({*universe.tickers_in(market), *loaded[market], *st.session_state[key]})
     selected = right.multiselect(
@@ -108,7 +112,8 @@ def _selection() -> tuple[str, list[str]]:
         format_func=lambda t: t if t in loaded[market] else f"{t} (not loaded)",
     )
     if selected:
-        peers = [t for t in universe.sector_peers(selected[0]) if t not in selected]
+        peers = [t for t in universe.sector_peers(selected[0]) if t not in selected
+                 and (t in loaded[market] or not data.is_demo())]
         room = theme.MAX_SERIES - len(selected)
         if peers and room > 0:
             def add(ticker: str) -> None:
