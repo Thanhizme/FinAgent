@@ -441,6 +441,11 @@ class DataCollector:
         logger.info("DataCollector initialised | tickers=%s | market=%s | %s to %s",
                     self.tickers, self.market, self.start_date, self.end_date)
 
+    @property
+    def _yf_end(self) -> str:
+        """Yahoo excludes its end date, so ask for one day more than requested."""
+        return (pd.Timestamp(self.end_date) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+
     def _yf_symbol(self, ticker: str) -> str:
         """Normalize local ticker to provider symbol for yfinance."""
         t = (ticker or "").strip().upper()
@@ -470,7 +475,7 @@ class DataCollector:
                 raw = yf.download(
                     symbol,
                     start=self.start_date,
-                    end=self.end_date,
+                    end=self._yf_end,
                     auto_adjust=True,
                     progress=False,
                 )
@@ -792,7 +797,7 @@ class DataCollector:
             logger.info("Fetching price data for %s (symbol=%s) ...", ticker, symbol)
             for attempt in range(1, 4):
                 try:
-                    raw = yf.download(symbol, start=self.start_date, end=self.end_date,
+                    raw = yf.download(symbol, start=self.start_date, end=self._yf_end,
                                       auto_adjust=True, progress=False)
                     if raw is not None and not raw.empty:
                         df = self._flatten(raw)
@@ -825,7 +830,7 @@ class DataCollector:
         for symbol in self._benchmark_candidates():
             logger.info("Fetching benchmark %s for market=%s ...", symbol, self.market)
             try:
-                raw = yf.download(symbol, start=self.start_date, end=self.end_date,
+                raw = yf.download(symbol, start=self.start_date, end=self._yf_end,
                                   auto_adjust=True, progress=False)
                 if raw is None or raw.empty:
                     continue
@@ -864,7 +869,7 @@ class DataCollector:
         for ticker in peers:
             try:
                 symbol = self._yf_symbol(ticker)
-                raw = yf.download(symbol, start=self.start_date, end=self.end_date,
+                raw = yf.download(symbol, start=self.start_date, end=self._yf_end,
                                   auto_adjust=True, progress=False)
                 if raw is None or raw.empty:
                     continue
@@ -1666,7 +1671,7 @@ class DataCollector:
         for name, symbol in yf_indicators.items():
             logger.info("Fetching macro from yfinance: %s (%s) ...", name, symbol)
             try:
-                raw = yf.download(symbol, start=self.start_date, end=self.end_date, auto_adjust=True, progress=False)
+                raw = yf.download(symbol, start=self.start_date, end=self._yf_end, auto_adjust=True, progress=False)
                 if raw is not None and not raw.empty:
                     df = self._flatten(raw)
                     df = df[["date", "close"]].rename(columns={"close": name})
@@ -1733,7 +1738,7 @@ class DataCollector:
                 bal = t.quarterly_balance_sheet
 
                 try:
-                    price_hist = t.history(start=self.start_date, end=self.end_date, interval="1d")
+                    price_hist = t.history(start=self.start_date, end=self._yf_end, interval="1d")
                     if isinstance(price_hist.index, pd.DatetimeIndex):
                         if price_hist.index.tz is not None:
                             price_hist.index = price_hist.index.tz_localize(None)
