@@ -23,6 +23,11 @@ already assumes, and check how much the answer depends on each input.
 
 ![DCF model with sensitivity table](docs/images/dcf.png)
 
+**AI analysis:** a Gemini briefing written from the same figures. The demo shows three
+finished examples.
+
+![AI analysis of Apple](docs/images/ai.png)
+
 **Run it locally in two commands.** The repository includes the same sample data, so the
 dashboard works before you download anything or set an API key:
 
@@ -98,7 +103,7 @@ FinAgent/
 │       ├── stage7_portfolio_optimization.md
 │       └── stage8_risk_overlay_position_management.md
 ├── demo/                  # Read-only entry point for a public deployment
-├── scripts/               # Sample data builder
+├── scripts/               # Builders for the sample data and example analyses
 ├── cleanup/               # Remove generated files
 ├── docs/images/           # README screenshots
 ├── .env                   # Local secrets - never commit (git-ignored)
@@ -481,7 +486,13 @@ US index includes dividends, like the stock prices. The VN-Index does not, and t
 say so where it matters.
 
 Until you load your first stock, the pages show the sample in `data/sample/`. To refresh it,
-load the tickers and run `python scripts/build_sample_data.py AAPL MSFT FPT`.
+load the tickers and run `python scripts/build_sample_data.py AAPL MSFT FPT`. Then rewrite
+the example analyses with `python scripts/build_sample_analysis.py AAPL FPT AAPL:MSFT`, which
+needs a Gemini key.
+
+Every page shows the same DCF estimate: free cash flow growing 5% a year for five years and
+2.5% after that, discounted at a CAPM rate. It is a starting point, not a forecast. Change the
+inputs on the DCF tab of the Stock page.
 
 To add a page, create a module with a `render()` function in `dashboard/views/` and register it
 in `web_app.py`.
@@ -507,6 +518,7 @@ commentary is grounded in the actual dataset.
 
 The AI Analysis page sends the figures to Google Gemini and shows five sections: executive
 summary, macro, financial health, valuation, and a comparison when you pick a second stock.
+Returns, twelve-month cash flows and the DCF estimate are the ones shown on the other pages.
 
 Disclaimer: AI-generated outputs are for educational purposes only and do
 not constitute financial advice.
