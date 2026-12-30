@@ -6,6 +6,7 @@ import html
 import os
 import re
 
+import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -23,7 +24,7 @@ SECTIONS = {
 HEADINGS = (
     "basic information:", "summary statement:", "comparison snippet", "call to action:",
     "global & us indicators", "global indicators", "vietnam domestic indicators",
-    "industry valuation", "corporate events & news", "profitability", "activity ratios",
+    "industry valuation", "corporate events & news", "corporate events and news", "profitability", "activity ratios",
     "liquidity & solvency", "cash flow", "fundamental valuation",
     "technical analysis - trend summary", "moving averages & oscillators",
     "price & volume anomalies", "risk metrics", "financial health comparison",
@@ -33,7 +34,10 @@ HEADINGS = (
 
 
 def render() -> None:
-    ui.page_header("AI Analysis", "A written briefing grounded in your processed data")
+    ui.page_header("AI Analysis", "A written briefing grounded in the processed data")
+    if data.is_demo():
+        _samples()
+        return
     ticker = ui.ticker_picker()
     if ticker is None:
         ui.empty_workspace()
@@ -43,9 +47,7 @@ def render() -> None:
                         format_func=lambda t: t or "No comparison")
 
     ready = _has_gemini_key()
-    if data.is_demo():
-        st.info("The analysis needs a Gemini key, so it only runs on your own computer.")
-    elif not ready:
+    if not ready:
         st.warning("Gemini is not configured. Add GEMINI_API_KEY to your .env file and reload this page.")
     without_statements = [t for t in (ticker, peer) if t and data.fundamentals(t) is None]
     if without_statements:
@@ -69,14 +71,31 @@ def render() -> None:
                "against the Stock and Compare pages.")
     if analysis.get("fallback_reason"):
         st.warning(f"Fallback used: {analysis['fallback_reason']}")
-    sections = {k: label for k, label in SECTIONS.items()
-                if analysis.get(k) and (peer or k != "peer_comparison")}
+    _show({k: analysis.get(k) for k in SECTIONS if peer or k != "peer_comparison"})
+
+
+def _samples() -> None:
+    """Analyses written in advance: visitors of the demo have no API key."""
+    samples = {s["ticker"] + (f" vs {s['peer']}" if s["peer"] else ""): s for s in data.sample_analyses()}
+    if not samples:
+        st.info("The analysis needs a Gemini key, so it only runs on your own computer.")
+        return
+    chosen = samples[st.segmented_control("Example", list(samples), default=next(iter(samples)), required=True,
+                                          key="ai_sample")]
+    written, data_to = (pd.Timestamp(chosen[k]) for k in ("written", "data_to"))
+    st.caption(f"Written by {chosen['model']} on {written:%d %b %Y} from data to {data_to:%d %b %Y}, and shown "
+               "unedited. AI output can be wrong. With your own Gemini key you can generate one for any stock.")
+    _show(chosen["sections"])
+
+
+def _show(texts: dict[str, str | None]) -> None:
+    sections = {k: label for k, label in SECTIONS.items() if texts.get(k)}
     if not sections:
         st.info("The model returned no text. Try generating again.")
         return
     for tab, key in zip(st.tabs(list(sections.values())), sections):
         with tab, st.container(border=True):
-            st.markdown(_format(analysis[key]), unsafe_allow_html=True)
+            st.markdown(_format(texts[key]), unsafe_allow_html=True)
 
 
 def _generate(ticker: str, peer: str | None) -> dict:
@@ -93,8 +112,6 @@ def _generate(ticker: str, peer: str | None) -> dict:
 
 
 def _has_gemini_key() -> bool:
-    if data.is_demo():
-        return False
     load_dotenv(data.APP_DIR / ".env", override=True)
     names = [n for n in os.environ if re.fullmatch(r"GEMINI_API_KEYS?(_\d+)?", n)]
     keys = [k.strip() for n in names for k in re.split(r"[,;\r\n]+", os.environ[n])]

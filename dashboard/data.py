@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -156,6 +157,11 @@ def analysis_fundamentals(ticker: str) -> pd.DataFrame | None:
     if universe.is_financial(ticker, industry_of(ticker)):
         frame[[c for c in ("fcff", "fcfe", "operating_cash_flow") if c in frame]] = float("nan")
     return frame
+
+
+def sample_analyses() -> list[dict]:
+    """AI analyses bundled with the sample data, written by scripts/build_sample_analysis.py."""
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(SAMPLE_DIR.glob("analysis_*.json"))]
 
 
 def industry_of(ticker: str) -> str | None:
