@@ -38,8 +38,13 @@ FACTOR_LABELS = {
 }
 
 
+def title() -> str:
+    """The demo has no headlines, because publishers do not allow them to be redistributed."""
+    return "Macro" if data.is_demo() else "Macro & News"
+
+
 def render() -> None:
-    ui.page_header("Macro & News", "What is moving around your stocks")
+    ui.page_header(title(), "What is moving around your stocks")
     if data.using_sample() and data.news() is None:
         _macro()
         st.caption("Headlines appear here once you load your own stocks with a NewsAPI key.")

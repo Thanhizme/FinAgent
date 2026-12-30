@@ -18,7 +18,7 @@ PAGES = {
         st.Page(overview.render, title="Overview", icon=":material/dashboard:", default=True),
         st.Page(stock.render, title="Stock", icon=":material/candlestick_chart:", url_path="stock"),
         st.Page(compare.render, title="Compare", icon=":material/compare_arrows:", url_path="compare"),
-        st.Page(market_context.render, title="Macro & News", icon=":material/public:", url_path="context"),
+        st.Page(market_context.render, title=market_context.title(), icon=":material/public:", url_path="context"),
     ],
     "Workspace": [
         st.Page(ai_analysis.render, title="AI Analysis", icon=":material/auto_awesome:", url_path="ai"),
