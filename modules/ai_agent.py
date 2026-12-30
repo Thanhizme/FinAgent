@@ -29,6 +29,8 @@ import pandas as pd
 import numpy as np
 from dotenv import load_dotenv
 
+from modules import analytics
+
 load_dotenv(override=True)
 
 logger = logging.getLogger(__name__)
@@ -168,11 +170,11 @@ class AnalysisAgent:
         "GAS":   {"company_name": "PV Gas",                       "exchange": "HOSE",   "industry": "Energy",                  "sub_sector": "Oil, Gas & Consumable Fuels"},
 
         # ── VN Mid Cap ────────────────────────────────────────────────────────────
-        "KDH":   {"company_name": "Kien Hung Development",        "exchange": "HOSE",   "industry": "Real Estate",             "sub_sector": "Real Estate Development"},
+        "KDH":   {"company_name": "Khang Dien House",             "exchange": "HOSE",   "industry": "Real Estate",             "sub_sector": "Real Estate Development"},
         "NLG":   {"company_name": "Nam Long Group",               "exchange": "HOSE",   "industry": "Real Estate",             "sub_sector": "Real Estate Development"},
         "HPG":   {"company_name": "Hoa Phat Group",               "exchange": "HOSE",   "industry": "Materials",               "sub_sector": "Steel"},
         "GVR":   {"company_name": "Vietnam Rubber Group",         "exchange": "HOSE",   "industry": "Materials",               "sub_sector": "Agricultural Commodities"},
-        "ADS":   {"company_name": "Adidas AG (VN-listed)",        "exchange": "NYSE/NASDAQ", "industry": "Consumer Discretionary", "sub_sector": "Textiles, Apparel & Luxury Goods"},
+        "ADS":   {"company_name": "Damsan JSC",                   "exchange": "HOSE",   "industry": "Consumer Discretionary", "sub_sector": "Textiles, Apparel & Luxury Goods"},
         "TCM":   {"company_name": "Thanh Cong Textile",           "exchange": "HOSE",   "industry": "Consumer Discretionary",  "sub_sector": "Textiles, Apparel & Luxury Goods"},
     }
 
@@ -318,8 +320,16 @@ class AnalysisAgent:
         return any(marker in lower for marker in self._FAILOVER_ERROR_MARKERS)
 
     def _compute_trend_direction(self, values: pd.Series) -> str:
-        """Compute trend direction from the last two valid observations."""
+        """Compute trend direction from the last two distinct observations.
+
+        Macro series are repeated daily until the next release, so equal neighbours are skipped.
+        """
         series = pd.to_numeric(values, errors='coerce').dropna()
+        if len(series) >= 2:
+            changed = series[(series - series.iloc[-1]).abs() > self._TREND_EPSILON]
+            if changed.empty:
+                return "flat"
+            series = pd.Series([changed.iloc[-1], series.iloc[-1]])
         if len(series) < 2:
             return "not_available"
 
@@ -345,13 +355,14 @@ class AnalysisAgent:
         cleaned = word_frag_pattern.sub(lambda m: m.group(0).replace(" ", ""), cleaned)
 
         # Join fragmented numbers like "1 . 5 2" or "1 0 2 . 2 9".
-        cleaned = re.sub(r"(?<=\d)\s+(?=[\d.,%-])", "", cleaned)
-        cleaned = re.sub(r"(?<=[\d.,%-])\s+(?=\d)", "", cleaned)
-        cleaned = re.sub(r"(?<=\d)\s*\n\s*(?=[\d.,%-])", "", cleaned)
-        cleaned = re.sub(r"(?<=[\d.,%-])\s*\n\s*(?=\d)", "", cleaned)
+        # Only runs of single characters count: "Return - 4.3%" must not turn into "-4.3%".
+        cleaned = re.sub(r"(?<![^\s($])\d(?: [\d.,%]){2,}(?![^\s).,;])", lambda m: m.group(0).replace(" ", ""), cleaned)
 
         # Standardize arrows and spacing around them.
         cleaned = re.sub(r"\s*(?:->|→)\s*", " -> ", cleaned)
+
+        # Drop the instruction the model sometimes copies into a heading.
+        cleaned = re.sub(r"(?m)\s*\(\d+ metrics\):?(\**)$", r"\1", cleaned)
 
         # Remove stray bold markers that can remain around headings/items.
         cleaned = cleaned.replace("**", "")
@@ -369,7 +380,6 @@ class AnalysisAgent:
         cleaned = re.sub(r"(?<=[A-Za-z%)])\.(\d{1,2})\.\s+(?=[a-z_])", r".\n\1. ", cleaned)
         cleaned = re.sub(r"(?<=\+)\.(\d{1,2})\.\s+(?=[A-Za-z_])", r".\n\1. ", cleaned)
         cleaned = re.sub(r"(?<=[A-Za-z)])\.\s+(\d{1,2})\.\s+(?=[A-Z(])", r".\n\1. ", cleaned)
-        cleaned = re.sub(r"(?<!\n)(?<=[a-z%])\s+(\d{1,2})\.\s+(?=[A-Z(])", r"\n\1. ", cleaned)
 
         broken_heading_prefixes = (
             "Basic Information:",
@@ -414,7 +424,7 @@ class AnalysisAgent:
 
         # Repair decimals that were previously split across lines, e.g. "0.\n92" -> "0.92",
         # but keep numbered items like "36.10.\n2. Current P/B" on separate lines.
-        cleaned = re.sub(r"(?<=\d)\.\s*\n\s*(?=\d(?!\.))", ".", cleaned)
+        cleaned = re.sub(r"(?<=\d)\.\s*\n\s*(?=\d+(?![\d.]))", ".", cleaned)
 
         # Repair broken numbered headings line-by-line, e.g. "1." + next heading line,
         # or a trailing "5." left at the end of the prior line.
@@ -612,8 +622,8 @@ class AnalysisAgent:
                 return fallback
         return value
 
-    def _format_currency_compact(self, value: Any) -> str:
-        """Format large currency values into readable USD strings."""
+    def _format_currency_compact(self, value: Any, currency: str = "USD") -> str:
+        """Format large currency values into readable strings, with the code of any currency but USD."""
         normalized = self._normalize_coverage_value(value)
         if isinstance(normalized, str):
             return normalized
@@ -621,16 +631,14 @@ class AnalysisAgent:
         amount = float(normalized)
         absolute = abs(amount)
         sign = "-" if amount < 0 else ""
+        text = f"{absolute:,.2f}"
+        for size, unit in ((1e12, "trillion"), (1e9, "billion"), (1e6, "million")):
+            if absolute >= size:
+                text = f"{absolute / size:.2f} {unit}"
+                break
+        return f"{sign}${text}" if currency == "USD" else f"{sign}{text} {currency}"
 
-        if absolute >= 1_000_000_000_000:
-            return f"{sign}${absolute / 1_000_000_000_000:.2f} trillion"
-        if absolute >= 1_000_000_000:
-            return f"{sign}${absolute / 1_000_000_000:.2f} billion"
-        if absolute >= 1_000_000:
-            return f"{sign}${absolute / 1_000_000:.2f} million"
-        return f"{sign}${absolute:,.2f}"
-
-    def _format_metric_display(self, value: Any, style: str = "number") -> str:
+    def _format_metric_display(self, value: Any, style: str = "number", currency: str = "USD") -> str:
         """Format metric values for prompt display to reduce raw-ratio outputs."""
         normalized = self._normalize_coverage_value(value)
         if isinstance(normalized, str):
@@ -643,9 +651,9 @@ class AnalysisAgent:
         if style == "pct":
             return f"{number:.2f}%"
         if style == "currency":
-            return self._format_currency_compact(number)
+            return self._format_currency_compact(number, currency)
         if style == "price":
-            return f"{number:.2f}"
+            return f"${number:,.2f}" if currency == "USD" else f"{number:,.0f} {currency}"
         if style == "days":
             return f"{number:.2f} days"
         return f"{number:.2f}"
@@ -694,7 +702,7 @@ class AnalysisAgent:
             "fed_funds_rate": ["fed_funds_rate", "us federal reserve policy rate", "federal reserve policy rate", "fed funds rate"],
             "oil_price": ["oil_price", "global crude oil price level", "crude oil price", "oil price"],
             "us_gdp_growth": ["us_gdp_growth", "us gdp growth rate", "gdp growth rate"],
-            "us_cpi": ["us_cpi", "us inflation level", "consumer price index", "cpi"],
+            "us_cpi": ["us_cpi", "us inflation level", "us inflation rate", "consumer price index", "cpi"],
             "vn_gdp_growth": ["vn_gdp_growth", "vietnam gdp growth rate"],
             "vn_cpi": ["vn_cpi", "vietnam inflation rate", "vn inflation rate"],
         }
@@ -751,10 +759,10 @@ class AnalysisAgent:
         structured = text
         headers = {
             "FUNDAMENTAL VALUATION": r"(?m)^1\.\s+Current P/E:",
-            "TECHNICAL ANALYSIS - TREND SUMMARY": r"(?m)^4\.\s+Current Price:",
+            "TECHNICAL ANALYSIS - TREND SUMMARY": r"(?m)^4\.\s+Current Price",
             "MOVING AVERAGES & OSCILLATORS": r"(?m)^9\.\s+MA20:",
-            "PRICE & VOLUME ANOMALIES": r"(?m)^15\.\s+Volume Spike:",
-            "RISK METRICS": r"(?m)^18\.\s+Historical Volatility 30D %:",
+            "PRICE & VOLUME ANOMALIES": r"(?m)^15\.\s+Volume Spike",
+            "RISK METRICS": r"(?m)^18\.\s+Historical Volatility 30D %",
         }
 
         for heading, marker in headers.items():
@@ -910,8 +918,11 @@ class AnalysisAgent:
         self._METADATA_CACHE[ticker_upper] = merged
         return dict(merged)
 
-    def _extract_ticker_info(self, ticker: str) -> Dict[str, Any]:
-        """Extract basic ticker info and determine market (VN vs GLOBAL)."""
+    def _extract_ticker_info(self, ticker: str, price_currency: Optional[str] = None) -> Dict[str, Any]:
+        """Extract basic ticker info and determine market (VN vs GLOBAL).
+
+        The quote currency decides when it is known; the list covers data without it.
+        """
         vn_tickers = [
             # Large Cap VN
             "VCB", "BID", "VHM", "VIC", "VNM", "MSN", "SSI", "VND", "HPG", "GVR",
@@ -924,7 +935,8 @@ class AnalysisAgent:
             "BFC", "LAS",
         ]
         ticker_upper = ticker.upper()
-        market = "VN" if ticker_upper in vn_tickers else "GLOBAL"
+        is_vn = price_currency == "VND" if price_currency else ticker_upper in vn_tickers
+        market = "VN" if is_vn else "GLOBAL"
 
         metadata = self._resolve_company_metadata(ticker_upper, market)
 
@@ -965,21 +977,19 @@ class AnalysisAgent:
             "latest_date": str(latest['date'].date()) if 'date' in df.columns else None,
         }
 
-        # Returns
-        if 'daily_return' in df.columns:
-            daily_ret = pd.to_numeric(df['daily_return'], errors='coerce').dropna()
-            if len(daily_ret) >= 5:
-                window = daily_ret.iloc[-5:].to_numpy(dtype=float)
-                metrics['return_1w'] = float(np.prod(1.0 + window) - 1.0) * 100.0
-            if len(daily_ret) >= 20:
-                window = daily_ret.iloc[-20:].to_numpy(dtype=float)
-                metrics['return_1m'] = float(np.prod(1.0 + window) - 1.0) * 100.0
-            if len(daily_ret) >= 60:
-                window = daily_ret.iloc[-60:].to_numpy(dtype=float)
-                metrics['return_3m'] = float(np.prod(1.0 + window) - 1.0) * 100.0
-            if len(daily_ret) >= 250:
-                window = daily_ret.iloc[-250:].to_numpy(dtype=float)
-                metrics['return_ytd'] = float(np.prod(1.0 + window) - 1.0) * 100.0
+        # Calendar windows, the same as on the dashboard.
+        returns = analytics.trailing_returns(analytics.close_series(df))
+        for key, period in (("return_1w", "1W"), ("return_1m", "1M"), ("return_3m", "3M"),
+                            ("return_ytd", "YTD"), ("return_1y", "1Y")):
+            if np.isfinite(returns[period]):
+                metrics[key] = returns[period] * 100.0
+
+        if {'high', 'low'}.issubset(df.columns):
+            metrics['low_12m'], metrics['high_12m'] = analytics.year_range(df)
+
+        for col in ['volume_spike', 'gap_up', 'gap_down', 'sudden_price_movement']:
+            if col in df.columns and pd.notna(latest[col]):
+                metrics[col] = str(latest[col]) == "True"
 
         # Technical indicators
         for col in ['ma20', 'ma50', 'ma200', 'rsi_14', 'volatility_30', 'volatility_60', 'beta', 'var_95', 'var_99', 'max_drawdown', 'sharpe_ratio', 'macd_line', 'bb_upper', 'bb_middle', 'bb_lower']:
@@ -987,6 +997,10 @@ class AnalysisAgent:
                 val = pd.to_numeric(latest[col], errors='coerce')
                 if pd.notna(val):
                     metrics[col] = float(val)
+        # The processed files hold the daily standard deviation; volatility is quoted per year.
+        for col in ('volatility_30', 'volatility_60'):
+            if col in metrics:
+                metrics[col] *= np.sqrt(analytics.TRADING_DAYS)
 
         # Price position vs MAs
         if current_price:
@@ -1041,32 +1055,27 @@ class AnalysisAgent:
                 if pd.notna(val):
                     metrics[col] = float(val)
 
-        # CASH FLOW (2 metrics)
-        for col in ['fcff', 'fcfe']:
-            if col in df.columns:
-                val = pd.to_numeric(latest[col], errors='coerce')
-                if pd.notna(val):
-                    metrics[col] = float(val)
-
-        # CFO TREND (for Financial Health coverage patch)
-        if 'operating_cash_flow' in df.columns:
-            cfo_series = pd.to_numeric(df['operating_cash_flow'], errors='coerce').dropna()
-            if len(cfo_series) >= 1:
-                metrics['cfo_latest'] = float(cfo_series.iloc[-1])
-            if len(cfo_series) >= 2:
-                prev = float(cfo_series.iloc[-2])
-                curr = float(cfo_series.iloc[-1])
-                if np.isfinite(prev) and abs(prev) > self._TREND_EPSILON and np.isfinite(curr):
-                    metrics['cfo_trend_change_pct'] = ((curr - prev) / abs(prev)) * 100.0
-                metrics['cfo_trend_direction'] = self._compute_trend_direction(cfo_series)
+        # CASH FLOW, summed over the last four quarters: one quarter is seasonal.
+        recent = df.tail(4)
+        if len(recent) == 4 and recent['date'].diff().dropna().dt.days.between(71, 111).all():
+            for col in ['fcff', 'fcfe', 'operating_cash_flow']:
+                if col in df.columns:
+                    total = pd.to_numeric(recent[col], errors='coerce').sum(min_count=4)
+                    if pd.notna(total):
+                        metrics[f'{col}_ttm'] = float(total)
 
         # VALUATION (for Valuation Analysis section - not Financial Health)
-        for col in ['pe', 'pb', 'pe_1y_avg', 'pe_5y_avg', 'pb_1y_avg', 'pb_5y_avg', 
-                    'pe_industry', 'pb_industry', 'dcf_intrinsic_price', 'dcf_upside']:
+        # The *_avg columns are left out: the source only has today's multiple, so they
+        # repeat it and would read as "in line with its history".
+        for col in ['pe', 'pb', 'pe_industry', 'pb_industry', 'dcf_intrinsic_price', 'dcf_upside']:
             if col in df.columns:
                 val = pd.to_numeric(latest[col], errors='coerce')
                 if pd.notna(val):
                     metrics[col] = float(val)
+
+        for col in ['price_currency', 'statement_currency']:
+            if col in df.columns and pd.notna(latest[col]):
+                metrics[col] = str(latest[col])
 
         # MARKET INFO (for market cap classification)
         for col in ['market_cap', 'shares_outstanding']:
@@ -1090,6 +1099,17 @@ class AnalysisAgent:
         if df.empty:
             return {}
 
+        if {'date', 'us_cpi'}.issubset(df.columns):
+            # An index level says nothing about inflation: use its change over a year.
+            index = pd.Series(pd.to_numeric(df['us_cpi'], errors='coerce').to_numpy(), index=df['date']).dropna()
+            index = index[~index.index.duplicated(keep='last')]
+            year_ago = index.reindex(df['date'] - pd.DateOffset(years=1), method='ffill').to_numpy()
+            df['us_cpi'] = (index.reindex(df['date']).to_numpy() / year_ago - 1) * 100
+        # A trend older than a year is no trend, except for figures published once a year.
+        annual = ('imf_global_growth', 'vn_')
+        past_year = df
+        if 'date' in df.columns:
+            past_year = df[df['date'] > df['date'].max() - pd.DateOffset(years=1)]
         latest = df.iloc[-1]
         metrics = {}
 
@@ -1106,7 +1126,7 @@ class AnalysisAgent:
             if col in df.columns:
                 val = pd.to_numeric(latest[col], errors='coerce')
                 if pd.notna(val):
-                    col_series = pd.to_numeric(df[col], errors='coerce')
+                    col_series = (df if col.startswith(annual) else past_year)[col]
                     metrics[col] = {
                         "value": float(val),
                         "trend": self._compute_trend_direction(col_series),
@@ -1236,6 +1256,56 @@ class AnalysisAgent:
 
         return {"events": events}
 
+    def _extract_company(
+        self, ticker: str, price_df: pd.DataFrame, fundamental_df: pd.DataFrame, macro_df: Optional[pd.DataFrame],
+    ) -> tuple:
+        """Return (ticker info, price metrics, fundamental metrics) with currencies made explicit."""
+        price = self._extract_price_metrics(price_df, ticker)
+        fundamental = self._extract_fundamental_metrics(fundamental_df)
+        info = self._extract_ticker_info(ticker, fundamental.get('price_currency'))
+        currency = fundamental.get('price_currency') or ("VND" if info['market'] == "VN" else "USD")
+        price['currency'] = fundamental['price_currency'] = currency
+        fundamental.setdefault('statement_currency', currency)
+
+        market_cap = fundamental.get('market_cap')
+        if market_cap is None and 'shares_outstanding' in fundamental and price.get('current_price'):
+            market_cap = fundamental['shares_outstanding'] * price['current_price']
+        info['market_cap'] = self._format_metric_display(market_cap, "currency", currency)
+
+        # Size classes are defined in USD.
+        rate = 1.0 if currency == "USD" else None
+        if currency == "VND" and macro_df is not None and 'vn_fx_rate' in macro_df.columns:
+            quotes = pd.to_numeric(macro_df['vn_fx_rate'], errors='coerce').dropna()
+            rate = float(quotes.iloc[-1]) if not quotes.empty else None
+        cap_usd = market_cap / rate if market_cap is not None and rate else None
+        static_cap = info.pop('static_market_cap_usd', None)
+        info.pop('static_market_cap_classification', None)
+        if market_cap is None and static_cap is not None:
+            cap_usd = static_cap
+            info['market_cap'] = self._format_currency_compact(static_cap)
+        elif currency != "USD" and cap_usd is not None:
+            info['market_cap'] += f" (about {self._format_currency_compact(cap_usd)})"
+        info['market_cap_classification'] = self._classify_market_cap(cap_usd)['market_cap_classification']
+
+        fundamental['dcf_reading'] = self._describe_dcf(price, fundamental)
+        return info, price, fundamental
+
+    def _describe_dcf(self, price: Dict[str, Any], fundamental: Dict[str, Any]) -> str:
+        """Say which way the DCF gap points, which a bare signed percentage leaves open."""
+        upside, value = fundamental.get('dcf_upside'), fundamental.get('dcf_intrinsic_price')
+        if upside is None or value is None or not price.get('current_price'):
+            return "No DCF estimate is available for this company. Do not comment on its DCF value."
+        # Measured against the estimate: "58% below the price" is not "a 58% premium".
+        gap = price['current_price'] / value - 1
+        if upside < -0.05:
+            position = f"The market price is {gap * 100:.0f}% ABOVE the DCF estimate, a premium (Overvalued)"
+        elif upside > 0.05:
+            position = f"The market price is {-gap * 100:.0f}% BELOW the DCF estimate, a discount (Undervalued)"
+        else:
+            position = "The market price is close to the DCF estimate (Fairly Valued)"
+        return (f"{position}. It comes from a simple two-stage model of free cash flow with preset growth, "
+                "so it is sensitive to those assumptions.")
+
     # ============================================================================
     # PROMPT BUILDING PER MODULE 4 SPECIFICATION
     # ============================================================================
@@ -1252,15 +1322,19 @@ class AnalysisAgent:
         comparison_fundamental_metrics: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Build Executive Summary prompt per Module 4."""
+        def without_upside(metrics: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+            # dcf_reading says it in words; next to the raw figure the two percentages get mixed up.
+            return metrics and {k: v for k, v in metrics.items() if k != "dcf_upside"}
+
         context = {
             "ticker": ticker,
             "basic_info": ticker_info,
             "price_metrics": price_metrics,
-            "fundamental_metrics": fundamental_metrics,
+            "fundamental_metrics": without_upside(fundamental_metrics),
             "comparison_ticker": ticker_b,
             "comparison_basic_info": comparison_ticker_info,
             "comparison_price_metrics": comparison_price_metrics,
-            "comparison_fundamental_metrics": comparison_fundamental_metrics,
+            "comparison_fundamental_metrics": without_upside(comparison_fundamental_metrics),
         }
 
         return f"""You are a professional financial analyst. Generate an Executive Summary for {ticker} following Module 4 specification.
@@ -1275,7 +1349,7 @@ Basic Information:
    - Ticker & Exchange: <ticker> / <exchange>
    - Company Name: <name or "Not available">
    - Industry & Sub-sector: <industry> / <subsector>
-   - Market Cap Classification: <Large Cap | Mid Cap | Small Cap> (~<USD value> if available)
+   - Market Cap Classification: <Large Cap | Mid Cap | Small Cap> (<market_cap from basic_info>)
 
 Summary Statement:
    • Short-term View (1–3 months): [1 sentence on Fundamental signal (revenue trend, profitability, cash flow quality).] [1 sentence on Technical/Valuation signal (momentum, moving averages, RSI, DCF gap).]
@@ -1306,6 +1380,11 @@ RULES:
 - Prefix Short-term View and Long-term View lines with a bullet character •.
 - Write both sentences for each view on the SAME line as the header, after the colon. Do NOT split them to separate lines.
 - Do NOT include [Fundamental] or [Technical/Valuation] labels in the output sentences.
+- Write each section once and do not repeat Basic Information inside another section.
+- In CONTEXT, return_* values are already percentages. Other ratios are fractions (0.25 means 25%); volatility is annualised.
+- Prices are in price_metrics.currency and cash flows (*_ttm, last four quarters) in statement_currency. Always name the currency when it is not USD.
+- dcf_reading states the direction and size of the DCF gap. Never contradict it.
+- Metrics missing from CONTEXT are unknown. Do not infer them.
 """
 
     def _build_macro_analysis_prompt(
@@ -1334,8 +1413,8 @@ RULES:
                 "value": self._format_metric_display(macro_metrics.get("us_gdp_growth", {}).get("value"), "pct"),
                 "trend": macro_metrics.get("us_gdp_growth", {}).get("trend", "not_available"),
             },
-            "US inflation level (CPI)": {
-                "value": self._format_metric_display(macro_metrics.get("us_cpi", {}).get("value")),
+            "US inflation rate (CPI, year over year)": {
+                "value": self._format_metric_display(macro_metrics.get("us_cpi", {}).get("value"), "pct"),
                 "trend": macro_metrics.get("us_cpi", {}).get("trend", "not_available"),
             },
             "Vietnam GDP growth rate": {
@@ -1347,6 +1426,11 @@ RULES:
                 "trend": macro_metrics.get("vn_cpi", {}).get("trend", "not_available"),
             },
         }
+        # Only the market's own domestic indicators belong in the context.
+        foreign = "US GDP", "US inflation"
+        if market != "VN":
+            foreign = "Vietnam",
+        display_macro_metrics = {k: v for k, v in display_macro_metrics.items() if not k.startswith(foreign)}
         display_industry_metrics = {
             "Industry PE": self._format_metric_display(industry_metrics.get("industry_pe")),
             "Industry PB": self._format_metric_display(industry_metrics.get("industry_pb")),
@@ -1385,18 +1469,9 @@ RULES:
 - Keep the numbered order exactly as listed.
 """
         else:  # GLOBAL
-            indicators_spec = """
-OUTPUT FORMAT FOR EACH MACRO METRIC (MANDATORY):
-`1. <Metric>: <Value> | Trend: <up/down/flat/not_available> -> <2-3 sentence interpretation>`
-
-GLOBAL & US INDICATORS (5 metrics):
-1. IMF global GDP growth forecast
-2. US Federal Reserve policy rate
-3. Global crude oil price level
-4. US GDP growth rate
-5. US inflation level (CPI)
-
-INDUSTRY VALUATION & PROFITABILITY:
+            has_averages = any(industry_metrics.get(f"industry_{m}_{y}") is not None
+                               for m in ("pe", "pb") for y in ("1y", "5y"))
+            industry_spec = """INDUSTRY VALUATION & PROFITABILITY:
 Output as bullet points followed by a 1-sentence comparative conclusion:
 
 - P/E Industry 1Y avg: {Industry PE 1Y avg from display_industry_metrics}
@@ -1407,7 +1482,19 @@ Output as bullet points followed by a 1-sentence comparative conclusion:
 - P/B Industry 5Y avg: {Industry PB 5Y avg from display_industry_metrics}
   -> 1 sentence comparing P/B 1Y vs P/B 5Y and concluding which valuation stage the industry is currently in.
 
-CORPORATE EVENTS & NEWS:
+""" if has_averages else ""
+            indicators_spec = """
+OUTPUT FORMAT FOR EACH MACRO METRIC (MANDATORY):
+`1. <Metric>: <Value> | Trend: <up/down/flat/not_available> -> <2-3 sentence interpretation>`
+
+GLOBAL & US INDICATORS (5 metrics):
+1. IMF global GDP growth forecast
+2. US Federal Reserve policy rate
+3. Global crude oil price level
+4. US GDP growth rate
+5. US inflation rate (CPI, year over year)
+
+{industry_spec}CORPORATE EVENTS & NEWS:
 - For each detected event in recent_news_events, output a numbered line with the event type and a 2-3 sentence interpretation of its likely impact on stock price, sentiment, or fundamentals.
 - If no events are available, state that no material recent events were provided.
 - If recent_news_events is non-empty, do not say that no material recent events were provided.
@@ -1421,7 +1508,7 @@ RULES:
 - Keep the numbered order exactly as listed.
 - Use the metric names exactly as written above, not raw source keys.
 - Use the rounded values from CONTEXT display_macro_metrics and display_industry_metrics.
-"""
+""".replace("{industry_spec}", industry_spec)
 
         return f"""You are a macroeconomic analyst. Generate Macro Analysis for {ticker} ({market} market) per Module 4 spec.
 
@@ -1455,17 +1542,20 @@ RULES:
             "Cash Conversion Cycle (CCC)": fundamental_metrics.get("cash_conversion_cycle"),
             "Current Ratio": fundamental_metrics.get("current_ratio"),
             "Debt-to-Equity (D/E)": fundamental_metrics.get("debt_to_equity"),
-            "FCFF": fundamental_metrics.get("fcff"),
-            "FCFE": fundamental_metrics.get("fcfe"),
+            "FCFF (last four quarters)": fundamental_metrics.get("fcff_ttm"),
+            "FCFE (last four quarters)": fundamental_metrics.get("fcfe_ttm"),
         }
+        currency = fundamental_metrics.get("statement_currency", "USD")
         display_metrics = {
             "Revenue Growth (YoY)": self._format_metric_display(fundamental_metrics.get("revenue_growth"), "ratio_pct"),
             "ROE": self._format_metric_display(fundamental_metrics.get("roe"), "ratio_pct"),
             "Cash Conversion Cycle (CCC)": self._format_metric_display(fundamental_metrics.get("cash_conversion_cycle"), "days"),
             "Current Ratio": self._format_metric_display(fundamental_metrics.get("current_ratio")),
             "Debt-to-Equity (D/E)": self._format_metric_display(fundamental_metrics.get("debt_to_equity")),
-            "FCFF": self._format_metric_display(fundamental_metrics.get("fcff"), "currency"),
-            "FCFE": self._format_metric_display(fundamental_metrics.get("fcfe"), "currency"),
+            "FCFF (last four quarters)": self._format_metric_display(
+                fundamental_metrics.get("fcff_ttm"), "currency", currency),
+            "FCFE (last four quarters)": self._format_metric_display(
+                fundamental_metrics.get("fcfe_ttm"), "currency", currency),
         }
         context = {
             "ticker": ticker,
@@ -1479,17 +1569,16 @@ CONTEXT (JSON):
 {json.dumps(context, indent=2, default=str)}
 
 STRICT OUTPUT FORMAT:
-- Keep numbering from 1 to 24.
-- For items 1 and 2 (P/E and P/B), use the nested bullet format exactly as specified below.
-- For items 3 to 24, use: `N. <Metric>: <Value> -> <2-3 sentence interpretation>`
+- Keep numbering from 1 to 7.
+- Use: `N. <Metric>: <Value> -> <2-3 sentence interpretation>`
 
 PROFITABILITY:
-1. Revenue Growth (YoY) - Interpret acceleration/deceleration vs industry
+1. Revenue Growth (YoY) - Interpret what the growth rate means for the business
 
 2. ROE - Interpret capital efficiency and sustainability
 
 ACTIVITY RATIOS:
-3. Cash Conversion Cycle (CCC) - Interpret working capital efficiency vs industry norms
+3. Cash Conversion Cycle (CCC) - Interpret working capital efficiency
 
 LIQUIDITY & SOLVENCY:
 4. Current Ratio - Interpret short-term liquidity adequacy and buffer against operational stress
@@ -1497,12 +1586,12 @@ LIQUIDITY & SOLVENCY:
 5. Debt-to-Equity (D/E) - Interpret leverage risk and impact on cost of capital
 
 CASH FLOW:
-6. FCFF - Interpret firm-level free cash flow capacity and reinvestment headroom
+6. FCFF (last four quarters) - Interpret firm-level free cash flow capacity and reinvestment headroom
 
-7. FCFE - Interpret equity cash flow available for dividends, buybacks, or growth
+7. FCFE (last four quarters) - Interpret equity cash flow available for dividends, buybacks, or growth
 
 CONCLUSION:
-End with "Overall Financial Health Conclusion" (2-3 sentences on balance sheet strength, earnings quality, cash flow profile vs peers).
+End with "Overall Financial Health Conclusion" (2-3 sentences on balance sheet strength, earnings quality, cash flow profile).
 
 RULES:
 - Every metric must have analytical interpretation.
@@ -1517,6 +1606,8 @@ RULES:
 - Use the values in display_metrics verbatim for the metric labels unless the spec explicitly asks for a different unit.
 - Reproduce the exact numeric meaning from CONTEXT. Do not substitute or invent alternative values.
 - Do not add a preamble before metric 1.
+- If a value is N/A, say it is not available and do not judge it.
+- No industry or peer figures are supplied, so do not claim to be above or below an industry average.
 """
 
     def _build_valuation_analysis_prompt(
@@ -1534,44 +1625,45 @@ RULES:
         }
         exact_valuation_metrics = {
             "Current P/E": fundamental_metrics.get("pe"),
-            "P/E 1Y avg": fundamental_metrics.get("pe_1y_avg"),
-            "P/E 5Y avg": fundamental_metrics.get("pe_5y_avg"),
             "Industry P/E": industry_metrics.get("industry_pe", fundamental_metrics.get("pe_industry")),
             "Current P/B": fundamental_metrics.get("pb"),
-            "P/B 1Y avg": fundamental_metrics.get("pb_1y_avg"),
-            "P/B 5Y avg": fundamental_metrics.get("pb_5y_avg"),
             "Industry P/B": industry_metrics.get("industry_pb", fundamental_metrics.get("pb_industry")),
             "DCF Intrinsic Price": fundamental_metrics.get("dcf_intrinsic_price"),
             "DCF Market Price": price_metrics.get("current_price"),
             "DCF Upside/Downside %": fundamental_metrics.get("dcf_upside"),
             "DCF Valuation Status": "N/A" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) in {"N/A", None} else "Overvalued" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) not in {"N/A", None} and float(fundamental_metrics.get("dcf_upside")) < -0.05 else "Undervalued" if self._normalize_coverage_value(fundamental_metrics.get("dcf_upside")) not in {"N/A", None} and float(fundamental_metrics.get("dcf_upside")) > 0.05 else "Fairly Valued",
         }
+        currency = price_metrics.get("currency", "USD")
+        flags = {True: "Yes", False: "No"}
         display_valuation_metrics = {
             "Current P/E": self._format_metric_display(exact_valuation_metrics["Current P/E"]),
-            "P/E 1Y avg": self._format_metric_display(exact_valuation_metrics["P/E 1Y avg"]),
-            "P/E 5Y avg": self._format_metric_display(exact_valuation_metrics["P/E 5Y avg"]),
             "Industry P/E": self._format_metric_display(exact_valuation_metrics["Industry P/E"]),
             "Current P/B": self._format_metric_display(exact_valuation_metrics["Current P/B"]),
-            "P/B 1Y avg": self._format_metric_display(exact_valuation_metrics["P/B 1Y avg"]),
-            "P/B 5Y avg": self._format_metric_display(exact_valuation_metrics["P/B 5Y avg"]),
             "Industry P/B": self._format_metric_display(exact_valuation_metrics["Industry P/B"]),
-            "DCF Intrinsic Price": self._format_metric_display(exact_valuation_metrics["DCF Intrinsic Price"], "price"),
-            "DCF Market Price": self._format_metric_display(exact_valuation_metrics["DCF Market Price"], "price"),
+            "DCF Intrinsic Price": self._format_metric_display(exact_valuation_metrics["DCF Intrinsic Price"], "price", currency),
+            "DCF Market Price": self._format_metric_display(exact_valuation_metrics["DCF Market Price"], "price", currency),
             "DCF Upside/Downside %": self._format_metric_display(exact_valuation_metrics["DCF Upside/Downside %"], "ratio_pct"),
             "DCF Valuation Status": exact_valuation_metrics["DCF Valuation Status"],
-            "Current Price": self._format_metric_display(price_metrics.get("current_price"), "price"),
+            "DCF Reading": fundamental_metrics.get("dcf_reading", "N/A"),
+            "Current Price": self._format_metric_display(price_metrics.get("current_price"), "price", currency),
+            "12-Month Low": self._format_metric_display(price_metrics.get("low_12m"), "price", currency),
+            "12-Month High": self._format_metric_display(price_metrics.get("high_12m"), "price", currency),
             "1W Return %": self._format_metric_display(price_metrics.get("return_1w"), "pct"),
             "1M Return %": self._format_metric_display(price_metrics.get("return_1m"), "pct"),
             "3M Return %": self._format_metric_display(price_metrics.get("return_3m"), "pct"),
             "YTD Return %": self._format_metric_display(price_metrics.get("return_ytd"), "pct"),
-            "MA20": self._format_metric_display(price_metrics.get("ma20"), "price"),
-            "MA50": self._format_metric_display(price_metrics.get("ma50"), "price"),
-            "MA200": self._format_metric_display(price_metrics.get("ma200"), "price"),
+            "MA20": self._format_metric_display(price_metrics.get("ma20"), "price", currency),
+            "MA50": self._format_metric_display(price_metrics.get("ma50"), "price", currency),
+            "MA200": self._format_metric_display(price_metrics.get("ma200"), "price", currency),
             "RSI(14)": self._format_metric_display(price_metrics.get("rsi_14")),
             "MACD": self._format_metric_display(price_metrics.get("macd_line")),
-            "Bollinger Upper": self._format_metric_display(price_metrics.get("bb_upper"), "price"),
-            "Bollinger Middle": self._format_metric_display(price_metrics.get("bb_middle"), "price"),
-            "Bollinger Lower": self._format_metric_display(price_metrics.get("bb_lower"), "price"),
+            "Bollinger Upper": self._format_metric_display(price_metrics.get("bb_upper"), "price", currency),
+            "Bollinger Middle": self._format_metric_display(price_metrics.get("bb_middle"), "price", currency),
+            "Bollinger Lower": self._format_metric_display(price_metrics.get("bb_lower"), "price", currency),
+            "Volume Spike (last session)": flags.get(price_metrics.get("volume_spike"), "N/A"),
+            "Gap Up (last session)": flags.get(price_metrics.get("gap_up"), "N/A"),
+            "Gap Down (last session)": flags.get(price_metrics.get("gap_down"), "N/A"),
+            "Sudden Price Movement (last session)": flags.get(price_metrics.get("sudden_price_movement"), "N/A"),
             "Historical Volatility 30D %": self._format_metric_display(price_metrics.get("volatility_30"), "ratio_pct"),
             "Historical Volatility 60D %": self._format_metric_display(price_metrics.get("volatility_60"), "ratio_pct"),
             "Beta vs Index": self._format_metric_display(price_metrics.get("beta")),
@@ -1589,6 +1681,17 @@ RULES:
             "display_valuation_metrics": display_valuation_metrics,
         }
 
+        if exact_valuation_metrics["Industry P/E"] is None and exact_valuation_metrics["Industry P/B"] is None:
+            for values in (exact_valuation_metrics, display_valuation_metrics):
+                del values["Industry P/E"], values["Industry P/B"]
+            multiples_spec = """1. Current P/E: <value> -> explain what the multiple implies about expected earnings growth
+2. Current P/B: <value> -> explain what the multiple implies, given the company's ROE
+Give no Undervalued/Overvalued verdict for these two and do not mention industry figures."""
+        else:
+            multiples_spec = """1. Current P/E: <value> | Industry P/E: <value> -> interpret the multiple against the industry figure
+2. Current P/B: <value> | Industry P/B: <value> -> interpret the multiple against the industry figure
+For both, conclude with one of: Undervalued / Fairly Valued / Overvalued. Give no verdict where a value is N/A."""
+
         return f"""You are a valuation analyst. Generate comprehensive Valuation Analysis for {ticker} per Module 4 spec.
 
 CONTEXT (JSON):
@@ -1598,22 +1701,11 @@ STRICT OUTPUT FORMAT FOR EACH METRIC:
 `1. <Metric>: <Value> -> <2-3 sentence interpretation>`
 
 FUNDAMENTAL VALUATION (3 metrics):
-1. P/E
-- P/E 1Y: use display_valuation_metrics["P/E 1Y avg"]
-- P/E 5Y: use display_valuation_metrics["P/E 5Y avg"]
-- P/E Industry: use display_valuation_metrics["Industry P/E"]
--> Write exactly 2 interpretation sentences: (a) compare P/E 1Y vs P/E 5Y, (b) compare P/E 1Y vs Industry P/E; then conclude with one of: Undervalued / Fairly Valued / Overvalued.
-
-2. P/B
-- P/B 1Y: use display_valuation_metrics["P/B 1Y avg"]
-- P/B 5Y: use display_valuation_metrics["P/B 5Y avg"]
-- P/B Industry: use display_valuation_metrics["Industry P/B"]
--> Write exactly 2 interpretation sentences: (a) compare P/B 1Y vs P/B 5Y, (b) compare P/B 1Y vs Industry P/B; then conclude with one of: Undervalued / Fairly Valued / Overvalued.
-
-3. DCF Valuation (FCFE-Based): Intrinsic Price, Market Price, Upside/Downside %, Valuation Status (Undervalued / Fairly Valued / Overvalued) - Interpret reliability and margin of safety
+{multiples_spec}
+3. DCF Valuation (Free Cash Flow): Intrinsic Price, Market Price, Upside/Downside %, Valuation Status (Undervalued / Fairly Valued / Overvalued) - Interpret reliability and margin of safety, following display_valuation_metrics["DCF Reading"]
 
 TECHNICAL ANALYSIS - TREND SUMMARY (5 metrics):
-4. Current Price - Interpret vs 12-month range and market structure
+4. Current Price - Interpret vs the 12-month low and high and market structure
 5. 1W Return % - Interpret short-term momentum
 6. 1M Return % - Interpret 1-month price action and sentiment
 7. 3M Return % - Interpret medium-term trend
@@ -1628,14 +1720,14 @@ MOVING AVERAGES & OSCILLATORS (6 metrics):
 14. Bollinger Bands (price vs upper/middle/lower) - Evaluate volatility state, potential mean reversion, and breakout risk
 
 PRICE & VOLUME ANOMALIES (3 metrics):
-15. Volume Spike - Explain likely cause and supply/demand implications
-16. Gap Up/Gap Down - Explain trigger and fill status
-17. Sudden Price Movement - Explain probable cause and trend implication
+15. Volume Spike: <Yes/No> (volume above twice its 20-day average) - Interpret supply/demand implications
+16. Gap Up/Gap Down: <Yes/No for each> (open beyond the previous day's high or low) - Interpret
+17. Sudden Price Movement: <Yes/No> (daily move above three standard deviations) - Interpret trend implication
 
 RISK METRICS (7 metrics):
-18. Historical Volatility 30D % - Interpret risk vs sector peers
-19. Historical Volatility 60D % - Interpret medium-term stability
-20. Beta vs Index - Interpret market sensitivity
+18. Historical Volatility 30D % (annualised) - Interpret risk level
+19. Historical Volatility 60D % (annualised) - Interpret medium-term stability
+20. Beta vs Index (last 60 sessions) - Interpret market sensitivity
 21. VaR 95% daily - Interpret expected max daily loss 95% of time
 22. VaR 99% daily - Interpret tail-risk exposure
 23. Max Drawdown % - Interpret historical worst-case loss
@@ -1652,15 +1744,18 @@ RULES:
 - Output language must be English only.
 - Use plain ASCII only.
 - Do not use markdown math, LaTeX, or fragmented digit formatting.
-- If 12-month range, volume anomaly, gap, or sudden-move data is unavailable, state that explicitly and still provide interpretation of the missing-data implication.
+- Items 15 to 17 describe the last session only. Do not invent a cause or a news trigger for them.
+- If a value is N/A, state that it is unavailable and draw no conclusion from its absence.
+- No peer volatility or historical valuation averages are supplied. Do not claim any.
 - Write "Technical Conclusion" as a separate labelled paragraph after the numbered metrics.
 - Do not merge numbered items. Keep each numbered metric block distinct.
-- For items 1 and 2, keep the metric title plus its sub-bullets and interpretation together as one block.
 - Separate the Fundamental Valuation, Technical Analysis, Price & Volume Anomalies, and Risk Metrics blocks with blank lines.
 - Use the values in display_valuation_metrics verbatim for the valuation lines, including the explicit DCF Valuation Status field.
 - Use the values in display_valuation_metrics verbatim for the technical and risk metric labels as well, especially percentage-formatted volatility, VaR, and max drawdown values.
 - Reproduce valuation numbers exactly from CONTEXT, especially Current P/E, Current P/B, industry averages, DCF intrinsic price, current market price, and upside/downside.
-- Use the industry averages from industry_metrics when present; do not invent or substitute alternative industry averages.
+- Do not invent industry averages.
+- The DCF Upside/Downside % compares the estimate with the market price, while DCF Reading compares the market price with the estimate. Never call the first one a premium.
+- Always write a colon between a metric and its value, never a hyphen, which reads as a minus sign.
 - Do not add a preamble such as "Here is a comprehensive Valuation Analysis".
 """
 
@@ -1693,11 +1788,12 @@ RULES:
                 "roe": fund_a.get("roe"),
                 "current_ratio": fund_a.get("current_ratio"),
                 "debt_to_equity": fund_a.get("debt_to_equity"),
-                "fcfe": fund_a.get("fcfe"),
+                "fcfe_last_four_quarters": fund_a.get("fcfe_ttm"),
                 "pe": fund_a.get("pe"),
                 "pb": fund_a.get("pb"),
                 "dcf_intrinsic_price": fund_a.get("dcf_intrinsic_price"),
                 "dcf_upside": fund_a.get("dcf_upside"),
+                "dcf_reading": fund_a.get("dcf_reading", "N/A"),
                 "market_price": price_a.get("current_price"),
                 "macd": price_a.get("macd_line"),
                 "rsi": price_a.get("rsi_14"),
@@ -1710,11 +1806,12 @@ RULES:
                 "roe": fund_b.get("roe"),
                 "current_ratio": fund_b.get("current_ratio"),
                 "debt_to_equity": fund_b.get("debt_to_equity"),
-                "fcfe": fund_b.get("fcfe"),
+                "fcfe_last_four_quarters": fund_b.get("fcfe_ttm"),
                 "pe": fund_b.get("pe"),
                 "pb": fund_b.get("pb"),
                 "dcf_intrinsic_price": fund_b.get("dcf_intrinsic_price"),
                 "dcf_upside": fund_b.get("dcf_upside"),
+                "dcf_reading": fund_b.get("dcf_reading", "N/A"),
                 "market_price": price_b.get("current_price"),
                 "macd": price_b.get("macd_line"),
                 "rsi": price_b.get("rsi_14"),
@@ -1731,12 +1828,16 @@ RULES:
                 "roe": self._format_metric_display(exact_comparison_metrics[ticker_a]["roe"], "ratio_pct"),
                 "current_ratio": self._format_metric_display(exact_comparison_metrics[ticker_a]["current_ratio"]),
                 "debt_to_equity": self._format_metric_display(exact_comparison_metrics[ticker_a]["debt_to_equity"]),
-                "fcfe": self._format_metric_display(exact_comparison_metrics[ticker_a]["fcfe"], "currency"),
+                "fcfe_last_four_quarters": self._format_metric_display(
+                    exact_comparison_metrics[ticker_a]["fcfe_last_four_quarters"], "currency", fund_a.get("statement_currency", "USD")),
                 "pe": self._format_metric_display(exact_comparison_metrics[ticker_a]["pe"]),
                 "pb": self._format_metric_display(exact_comparison_metrics[ticker_a]["pb"]),
-                "dcf_intrinsic_price": self._format_metric_display(exact_comparison_metrics[ticker_a]["dcf_intrinsic_price"], "price"),
+                "dcf_intrinsic_price": self._format_metric_display(
+                    exact_comparison_metrics[ticker_a]["dcf_intrinsic_price"], "price", price_a.get("currency", "USD")),
                 "dcf_upside": self._format_metric_display(exact_comparison_metrics[ticker_a]["dcf_upside"], "ratio_pct"),
-                "market_price": self._format_metric_display(exact_comparison_metrics[ticker_a]["market_price"], "price"),
+                "dcf_reading": exact_comparison_metrics[ticker_a]["dcf_reading"],
+                "market_price": self._format_metric_display(
+                    exact_comparison_metrics[ticker_a]["market_price"], "price", price_a.get("currency", "USD")),
                 "macd": self._format_metric_display(exact_comparison_metrics[ticker_a]["macd"]),
                 "rsi": self._format_metric_display(exact_comparison_metrics[ticker_a]["rsi"]),
                 "volatility_30": self._format_metric_display(exact_comparison_metrics[ticker_a]["volatility_30"], "ratio_pct"),
@@ -1748,12 +1849,16 @@ RULES:
                 "roe": self._format_metric_display(exact_comparison_metrics[ticker_b]["roe"], "ratio_pct"),
                 "current_ratio": self._format_metric_display(exact_comparison_metrics[ticker_b]["current_ratio"]),
                 "debt_to_equity": self._format_metric_display(exact_comparison_metrics[ticker_b]["debt_to_equity"]),
-                "fcfe": self._format_metric_display(exact_comparison_metrics[ticker_b]["fcfe"], "currency"),
+                "fcfe_last_four_quarters": self._format_metric_display(
+                    exact_comparison_metrics[ticker_b]["fcfe_last_four_quarters"], "currency", fund_b.get("statement_currency", "USD")),
                 "pe": self._format_metric_display(exact_comparison_metrics[ticker_b]["pe"]),
                 "pb": self._format_metric_display(exact_comparison_metrics[ticker_b]["pb"]),
-                "dcf_intrinsic_price": self._format_metric_display(exact_comparison_metrics[ticker_b]["dcf_intrinsic_price"], "price"),
+                "dcf_intrinsic_price": self._format_metric_display(
+                    exact_comparison_metrics[ticker_b]["dcf_intrinsic_price"], "price", price_b.get("currency", "USD")),
                 "dcf_upside": self._format_metric_display(exact_comparison_metrics[ticker_b]["dcf_upside"], "ratio_pct"),
-                "market_price": self._format_metric_display(exact_comparison_metrics[ticker_b]["market_price"], "price"),
+                "dcf_reading": exact_comparison_metrics[ticker_b]["dcf_reading"],
+                "market_price": self._format_metric_display(
+                    exact_comparison_metrics[ticker_b]["market_price"], "price", price_b.get("currency", "USD")),
                 "macd": self._format_metric_display(exact_comparison_metrics[ticker_b]["macd"]),
                 "rsi": self._format_metric_display(exact_comparison_metrics[ticker_b]["rsi"]),
                 "volatility_30": self._format_metric_display(exact_comparison_metrics[ticker_b]["volatility_30"], "ratio_pct"),
@@ -1785,13 +1890,13 @@ GENERATE FOLLOWING SECTIONS:
 - ROE
 - Current Ratio
 - Debt-to-Equity (D/E)
-- FCFE
+- FCFE (last four quarters)
 
 Highlight which company has: better financial health, stronger profitability, better liquidity, healthier cash flow.
 
 2. Fundamental Valuation Comparison (3 metrics):
-- Current P/E vs Industry avg
-- Current P/B vs Industry avg
+- Current P/E
+- Current P/B
 - DCF Valuation (Intrinsic Price vs Market Price, Upside/Downside %)
 
 Explain which stock appears undervalued/fairly valued/expensive. Discuss valuation attractiveness in current market.
@@ -1799,7 +1904,7 @@ Explain which stock appears undervalued/fairly valued/expensive. Discuss valuati
 3. Technical & Risk Profile Comparison (5 metrics):
 - MACD
 - RSI(14)
-- Historical Volatility 30D
+- Historical Volatility 30D (annualised)
 - Max Drawdown
 - Sharpe Ratio
 
@@ -1821,6 +1926,10 @@ RULES:
 - Use the values in display_comparison_metrics verbatim for the side-by-side metric labels and shared industry averages.
 - Reproduce the exact metric values from CONTEXT for both companies and for the shared industry averages.
 - Do not add a preamble such as "Here is a comparative equity analysis".
+- dcf_reading states the direction and size of each DCF gap. Never contradict it.
+- The DCF Upside/Downside % compares the estimate with the market price, while dcf_reading compares the market price with the estimate. Never call the first one a premium.
+- If a value is N/A, say it is unavailable and do not judge it.
+- If industry averages are N/A, compare the two companies with each other only and do not mention an industry average.
 """
 
     # ============================================================================
@@ -1871,41 +1980,23 @@ RULES:
         logger.info(f"Generating Module 4 full analysis for {ticker_a}...")
 
         # Extract all metrics
-        ticker_info_a = self._extract_ticker_info(ticker_a)
-        market = ticker_info_a.get("market", "GLOBAL")
-        
-        price_metrics_a = self._extract_price_metrics(price_df_a, ticker_a)
-        fundamental_metrics_a = self._extract_fundamental_metrics(fundamental_df_a)
-
-        market_cap_usd = None
-        if 'market_cap' in fundamental_metrics_a:
-            market_cap_usd = float(fundamental_metrics_a['market_cap'])
-        elif 'shares_outstanding' in fundamental_metrics_a and 'current_price' in price_metrics_a:
-            market_cap_usd = float(fundamental_metrics_a['shares_outstanding']) * float(price_metrics_a['current_price'])
-        # Fallback to static map value when CSV data is missing.
-        if market_cap_usd is None:
-            market_cap_usd = ticker_info_a.get('static_market_cap_usd')
-
-        ticker_info_a.update(self._classify_market_cap(market_cap_usd))
+        ticker_info_a, price_metrics_a, fundamental_metrics_a = self._extract_company(
+            ticker_a, price_df_a, fundamental_df_a, macro_df)
+        market = ticker_info_a["market"]
         macro_metrics = self._extract_macro_metrics(macro_df, market) if macro_df is not None else {}
         industry_metrics = self._extract_industry_metrics(industry_df) if industry_df is not None else {}
         news_summary = self._extract_news_summary(news_df, ticker_a) if news_df is not None else {"events": []}
 
-        price_metrics_b = {}
-        fundamental_metrics_b = {}
+        ticker_info_b, price_metrics_b, fundamental_metrics_b = None, {}, {}
         if ticker_b and price_df_b is not None and fundamental_df_b is not None:
-            price_metrics_b = self._extract_price_metrics(price_df_b, ticker_b)
-            fundamental_metrics_b = self._extract_fundamental_metrics(fundamental_df_b)
+            ticker_info_b, price_metrics_b, fundamental_metrics_b = self._extract_company(
+                ticker_b, price_df_b, fundamental_df_b, macro_df)
 
         report = {}
 
         # 1. EXECUTIVE SUMMARY
         logger.info("Generating Executive Summary...")
         try:
-            ticker_info_b = None
-            if ticker_b and price_df_b is not None and fundamental_df_b is not None:
-                ticker_info_b = self._extract_ticker_info(ticker_b)
-
             prompt = self._build_executive_summary_prompt(
                 ticker_a,
                 ticker_b,

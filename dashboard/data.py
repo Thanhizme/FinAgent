@@ -151,6 +151,10 @@ def analysis_fundamentals(ticker: str) -> pd.DataFrame | None:
         if pd.isna(value) or value != latest:
             frame[[column, *(a for a in averages if a in frame)]] = float("nan")
             frame.loc[frame.index[-1], column] = value
+    # The pipeline's "industry" figures are those of a single peer of the first ticker loaded.
+    frame = frame.drop(columns=["pe_industry", "pb_industry"], errors="ignore")
+    if universe.is_financial(ticker, industry_of(ticker)):
+        frame[[c for c in ("fcff", "fcfe", "operating_cash_flow") if c in frame]] = float("nan")
     return frame
 
 
@@ -178,10 +182,6 @@ def statement_symbol(ticker: str, price_symbol: str) -> str:
 
 def macro() -> pd.DataFrame | None:
     return _load("macro")
-
-
-def industry(market: str) -> pd.DataFrame | None:
-    return _load(f"industry_{market}")
 
 
 def news() -> pd.DataFrame | None:
