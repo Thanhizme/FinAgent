@@ -174,6 +174,24 @@ def run_collection(tickers: list[str], start: str, end: str) -> dict:
     logger.info("Data collection complete - %d ticker(s) collected.", len(tickers))
     return raw_data
 
+def drop_holiday_placeholders(prices: pd.DataFrame, benchmark: pd.DataFrame | None) -> pd.DataFrame:
+    """Remove flat zero-volume rows on days the benchmark did not trade.
+
+    Yahoo repeats the last close on Vietnamese public holidays. Those rows are not
+    sessions: they break rolling beta and dilute every per-day statistic.
+    """
+    if benchmark is None or benchmark.empty or "volume" not in prices.columns:
+        return prices
+    sessions = pd.to_datetime(benchmark["date"])
+    dates = pd.to_datetime(prices["date"])
+    placeholder = (
+        pd.to_numeric(prices["volume"], errors="coerce").eq(0)
+        & dates.between(sessions.min(), sessions.max())
+        & ~dates.isin(sessions)
+    )
+    return prices[~placeholder].reset_index(drop=True)
+
+
 def build_processors(raw_data: dict) -> dict:
     logger.info("Wrapper: build_processors() - bat dau clean toan bo data")
     processed = {}
@@ -182,7 +200,9 @@ def build_processors(raw_data: dict) -> dict:
     for ticker, df in raw_data.get("prices", {}).items():
         if df is not None and not df.empty:
             logger.info("  Processing price: %s", ticker)
-            processed["prices"][ticker] = DataProcessor(df=df, ticker=ticker).run_pipeline()
+            processed["prices"][ticker] = DataProcessor(
+                df=drop_holiday_placeholders(df, raw_data.get("benchmark")), ticker=ticker
+            ).run_pipeline()
 
     bm_df = raw_data.get("benchmark")
     if bm_df is not None and not bm_df.empty:
@@ -198,7 +218,9 @@ def build_processors(raw_data: dict) -> dict:
     for ticker, df in raw_data.get("peers", {}).items():
         if df is not None and not df.empty:
             logger.info("  Processing peer: %s", ticker)
-            processed["peers"][ticker] = DataProcessor(df=df, ticker=ticker).run_pipeline()
+            processed["peers"][ticker] = DataProcessor(
+                df=drop_holiday_placeholders(df, raw_data.get("benchmark")), ticker=ticker
+            ).run_pipeline()
 
     news_df = raw_data.get("news")
     if news_df is not None and not news_df.empty:
