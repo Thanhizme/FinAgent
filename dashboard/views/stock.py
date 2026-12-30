@@ -192,7 +192,8 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
         ("Net margin", f.percent(s["net_margin"])),
         ("ROE", f.percent(s["roe"])),
         ("Current ratio", f.number(s["current_ratio"]), "Current assets divided by current liabilities."),
-        ("Debt / equity", f.number(s["debt_to_equity"])),
+        ("Debt / equity", f.number(s["debt_to_equity"]),
+         "Total debt divided by equity. N/A when equity is negative."),
         ("Interest cover", f.multiple(s["interest_coverage"]), "Operating profit divided by interest expense."),
     ])
 
@@ -200,7 +201,8 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
     with left:
         ui.chart_card(f"Revenue and profit by quarter ({statement_symbol})", fundamental_charts.revenue_profit(frame),
                       key="fund_revenue")
-        ui.chart_card(f"Cash flow by quarter ({statement_symbol})", fundamental_charts.cash_flow(frame), key="fund_cash")
+        ui.chart_card(f"Cash flow by quarter ({statement_symbol})", fundamental_charts.cash_flow(frame),
+                      key="fund_cash")
     with right:
         ui.chart_card("Margins by quarter", fundamental_charts.margins(frame), key="fund_margins")
         ui.chart_card("Financial health", fundamental_charts.health_radars(

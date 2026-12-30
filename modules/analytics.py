@@ -338,6 +338,7 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
     revenue, net_income, fcf = (
         ttm(_numeric(data, "revenue")), ttm(_numeric(data, "net_income")), ttm(free_cash_flow(data))
     )
+
     def text(column: str) -> str | None:
         value = data[column].iloc[-1] if column in data else None
         return None if pd.isna(value) else str(value)
