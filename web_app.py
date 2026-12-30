@@ -28,5 +28,7 @@ st.logo(str(theme.LOGO), size="large")
 st.session_state["stock_page"] = PAGES["Markets"][1]
 page = st.navigation(PAGES)
 st.sidebar.caption("Built by Phạm Quang Tiến Thành · [Code on GitHub](https://github.com/Thanhizme/FinAgent)")
+ui.as_of_picker()
 ui.sample_notice()
+ui.as_of_notice()
 page.run()

@@ -53,6 +53,9 @@ def render() -> None:
     if without_statements:
         st.warning(f"No financial statements for {', '.join(without_statements)}, which the analysis needs.")
 
+    if data.as_of():
+        st.caption("The model only receives figures up to the chosen day, but it may remember later events "
+                   "from its training. Do not use the text as evidence in a backtest.")
     cache = st.session_state.setdefault("ai_analysis_cache", {})
     # Reloading data must not leave an analysis of the old figures on screen.
     cache_key = tuple((t, data.version(t)) for t in (ticker, peer) if t)
@@ -83,6 +86,8 @@ def _samples() -> None:
     chosen = samples[st.segmented_control("Example", list(samples), default=next(iter(samples)), required=True,
                                           key="ai_sample")]
     written, data_to = (pd.Timestamp(chosen[k]) for k in ("written", "data_to"))
+    if data.as_of():
+        st.warning("The examples were written in advance from later data, so they do not follow the day you chose.")
     st.caption(f"Written by {chosen['model']} on {written:%d %b %Y} from data to {data_to:%d %b %Y}, and shown "
                "unedited. AI output can be wrong. With your own Gemini key you can generate one for any stock.")
     _show(chosen["sections"])

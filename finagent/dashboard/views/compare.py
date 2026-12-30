@@ -36,6 +36,12 @@ def render() -> None:
         if len(tickers) < 2:
             return
     frames = {t: data.prices(t) for t in tickers}
+    if data.as_of() and (later := [t for t, frame in frames.items() if frame is None and data.stored_range(t)]):
+        st.warning(f"No prices up to {data.as_of():%d %b %Y} for {', '.join(later)}, so they are left out.")
+        tickers = [t for t in tickers if t not in later]
+        frames = {t: frames[t] for t in tickers}
+        if len(tickers) < 2:
+            return
     # A peer fetched by the pipeline has prices but no statements, so it still needs loading.
     loaded = data.loaded_tickers(market)
     missing = [t for t, frame in frames.items() if frame is None or t not in loaded]
@@ -57,7 +63,7 @@ def render() -> None:
     period = a.segmented_control("Period", ["1M", "3M", "6M", "YTD", "1Y", "All"], required=True,
                                  **ui.kept("compare_period", "1Y"))
     rf = b.number_input("Risk-free rate (%)", 0.0, 20.0, step=0.25,
-                        **ui.kept(f"risk_free_{market}", data.risk_free_default(market))) / 100
+                        **ui.kept(data.dated(f"risk_free_{market}"), data.risk_free_default(market))) / 100
     closes = analytics.slice_period(full, period)
     c.caption(f"{closes.index[0]:%d %b %Y} to {closes.index[-1]:%d %b %Y}, "
               f"{len(closes) - 1} shared sessions")
@@ -269,6 +275,7 @@ def _fundamental_rows(tickers, snapshots, spec):
 
 
 def _fundamentals(tickers, snapshots, colors) -> None:
+    ui.short_history_note(tickers)
     if all(pd.isna(v) for s in snapshots.values() for v in s.values()):
         st.info("No financial statements are available for this selection.")
         return
@@ -300,6 +307,7 @@ def _fundamentals(tickers, snapshots, colors) -> None:
 
 
 def _valuation(tickers, snapshots, full, colors, symbol) -> None:
+    ui.short_history_note(tickers)
     rows = _fundamental_rows(tickers, snapshots, [
         ("Market cap", "market_cap", lambda v: f.compact(v, symbol), 0),
         ("P/E", "pe", f.multiple, -1),
@@ -321,7 +329,7 @@ def _valuation(tickers, snapshots, full, colors, symbol) -> None:
         "dcf": {t: snapshots[t]["dcf_price"] for t in tickers},
     })
     ui.chart_card("DCF estimate against price", fundamental_charts.price_vs_dcf(dcf, colors),
-                  key="compare_dcf", empty="The DCF model does not apply to these tickers.",
+                  key="compare_dcf", empty="No DCF estimate is available for these tickers.",
                   caption=f"Free cash flow growing {data.DCF_GROWTH:.0%} a year for {data.DCF_YEARS} years, then "
                           f"{data.DCF_TERMINAL:.1%}, for every company. Change the inputs on a stock's DCF model "
                           "tab. Left out: financial firms, negative cash flow and missing quarters.")

@@ -58,6 +58,9 @@ def render() -> None:
 
 def _macro() -> None:
     macro = data.macro()
+    if macro is None and data.as_of():
+        st.info("No economic data on file for this day.")
+        return
     if macro is None:
         st.info("No macro data yet. It is collected with every data load.")
         return
@@ -87,6 +90,9 @@ def _macro() -> None:
         return
     factor = pick_factor.selectbox("Overlay", [c for c in FACTORS if c in macro],
                                    format_func=FACTOR_LABELS.get, key="macro_overlay")
+    if data.prices(ticker) is None:
+        st.info(f"{ticker} has no prices up to the chosen day.")
+        return
     closes = analytics.close_series(data.prices(ticker))
     left, right = st.columns([1, 1.3])
     sensitivity = analytics.macro_sensitivity(closes, macro, FACTORS)
@@ -112,6 +118,9 @@ def _macro() -> None:
 def _news() -> None:
     news = data.news()
     if news is None:
+        if data.as_of():
+            st.info("No headlines on file up to this day.")
+            return
         st.info("No news yet. Add NEWS_API_KEY to your .env file, then load data to collect headlines.")
         return
     first, last = news["date"].min(), news["date"].max()

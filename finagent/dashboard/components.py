@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from finagent.analysis import analytics, point_in_time
 from finagent.dashboard import data, theme, universe
 
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}
@@ -173,13 +174,68 @@ def sample_notice() -> None:
     """Say so when the pages show the bundled sample instead of the user's own data."""
     if not data.using_sample() or not data.loaded_tickers():
         return
-    last = {market: f"{max(data.prices(t)['date'].iloc[-1] for t in tickers):%d %b %Y}"
+    last = {market: f"{max(data.stored_range(t)[1] for t in tickers):%d %b %Y}"
             for market in ("US", "VN") if (tickers := data.loaded_tickers(market))}
     same_day = len(set(last.values())) == 1
     dates = next(iter(last.values())) if same_day else " and ".join(f"{day} ({m})" for m, day in last.items())
     action = ("Other stocks you pick are fetched from Yahoo Finance for the same dates." if data.is_demo()
               else "Load your own stocks on the **Data** page to replace it.")
     st.caption(f":material/dataset: Sample data to {dates}. {action}")
+
+
+def as_of_picker() -> None:
+    """Sidebar control that hides everything after a chosen day, on every page."""
+    ranges = [r for t in data.loaded_tickers() if (r := data.stored_range(t))]
+    if not ranges:
+        return
+    first, last = min(r[0] for r in ranges), max(r[1] for r in ranges)
+    # A quarter of history, so that the pages have something to measure.
+    first = min(first + timedelta(days=90), last)
+    asked = st.query_params.get("asof")
+    if asked and asked != st.session_state.get("_link_asof"):
+        st.session_state["_link_asof"] = asked
+        day = pd.to_datetime(asked, format="%Y-%m-%d", errors="coerce")
+        if pd.notna(day):
+            st.session_state["as_of_input"] = day.date()
+    remember("as_of_input", last)
+    chosen = st.session_state["as_of_input"] or last
+    st.session_state["as_of_input"] = min(max(chosen, first), last)
+
+    def latest() -> None:
+        st.session_state["as_of_input"] = last
+        save("as_of_input")
+
+    with st.sidebar:
+        day = st.date_input(
+            "As of", min_value=first, max_value=last, key="as_of_input", on_change=save, args=("as_of_input",),
+            format="DD/MM/YYYY",
+            help="Go back to a past day. Prices, statements, economic releases and news from after that day "
+                 "are hidden everywhere, so that nothing known only later can influence what you see.",
+        ) or last
+        # On the last day everything on file is shown, as it is without this control.
+        st.session_state["as_of_day"] = None if day >= last else day
+        if data.as_of():
+            st.button("Back to latest", on_click=latest, width="stretch", key="as_of_latest")
+    share_link("asof", [day.isoformat()] if data.as_of() else [])
+
+
+def as_of_notice() -> None:
+    """Say on every page that later data is hidden, and what that means."""
+    day = data.as_of()
+    if day:
+        st.info(f"**As of {day:%d %b %Y}.** Later data is hidden. Statements count as public "
+                f"{point_in_time.STATEMENT_LAG} days after the quarter ends, and economic figures from their usual "
+                "release date.", icon=":material/history:")
+
+
+def short_history_note(tickers: list[str]) -> None:
+    """Explain N/A figures caused by going back further than the statements on file."""
+    if not data.as_of():
+        return
+    short = [t for t in tickers if (f := data.fundamentals(t)) is None or len(f) < analytics.QUARTERS_PER_YEAR]
+    if short:
+        st.caption(f"Fewer than four quarters on file were public by this day for {', '.join(short)}, so P/E, P/S, "
+                   "margins and DCF are N/A. The free source only keeps about five quarters.")
 
 
 def empty_workspace() -> None:

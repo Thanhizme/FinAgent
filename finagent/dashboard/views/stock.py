@@ -41,7 +41,8 @@ def render() -> None:
     symbol = universe.currency_symbol(market)
     frame = data.prices(ticker)
     if frame is None:
-        st.warning(f"The price file for {ticker} is empty. Reload it from the Data page.")
+        st.warning(f"{ticker} has no prices up to {data.as_of():%d %b %Y}. Pick a later day." if data.as_of() else
+                   f"The price file for {ticker} is empty. Reload it from the Data page.")
         return
     closes = analytics.close_series(frame)
     with header:
@@ -129,7 +130,7 @@ def _risk(ticker: str, market: str, closes: pd.Series) -> None:
     period = a.segmented_control("Period", ["3M", "6M", "YTD", "1Y", "All"], required=True,
                                  **ui.kept("risk_period", "All"))
     rf = b.number_input("Risk-free rate (%)", 0.0, 20.0, step=0.25,
-                        **ui.kept(f"risk_free_{market}", data.risk_free_default(market))) / 100
+                        **ui.kept(data.dated(f"risk_free_{market}"), data.risk_free_default(market))) / 100
     window = analytics.slice_period(closes, period)
     m = analytics.performance_metrics(window, rf)
     ui.metric_row([
@@ -182,7 +183,8 @@ def _risk(ticker: str, market: str, closes: pd.Series) -> None:
 def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
     frame = data.fundamentals(ticker)
     if frame is None:
-        st.info(f"No financial statements were found for {ticker}.")
+        st.info(f"No statements of {ticker} on file were public by {data.as_of():%d %b %Y}." if data.as_of() else
+                f"No financial statements were found for {ticker}.")
         return
     s = data.snapshot(ticker)
     statement_symbol = data.statement_symbol(ticker, symbol)
@@ -193,6 +195,7 @@ def _fundamentals(ticker: str, symbol: str, closes: pd.Series) -> None:
         f"Latest quarter ends {frame['date'].iloc[-1]:%d %b %Y}. Revenue, margins, ROE and cash "
         "flow in the cards cover the trailing twelve months and need four consecutive quarters."
     )
+    ui.short_history_note([ticker])
     ui.metric_row([
         ("Market cap", f.compact(s["market_cap"], symbol)),
         ("P/E", f.multiple(s["pe"]), "Price to trailing twelve-month earnings."),

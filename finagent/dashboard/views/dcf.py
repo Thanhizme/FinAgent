@@ -24,7 +24,7 @@ def render(ticker: str, symbol: str, closes: pd.Series) -> None:
         st.info(problem)
         return
 
-    keys = {name: f"dcf_{name}_{ticker}" for name in ("base", "growth", "discount", "terminal", "years")}
+    keys = {name: data.dated(f"dcf_{name}_{ticker}") for name in ("base", "growth", "discount", "terminal", "years")}
     beta = data.dcf_beta(ticker)
 
     def reset() -> None:
@@ -93,7 +93,8 @@ def _gap(cash_flow: float, growth: float, terminal: float, discount: float, year
 def _problem(ticker: str, symbol: str, s: dict[str, float], shares: float) -> str | None:
     """Why the model does not apply to this stock, if it does not."""
     if data.fundamentals(ticker) is None:
-        return f"No financial statements were found for {ticker}."
+        return (f"No statements of {ticker} on file were public by {data.as_of():%d %b %Y}." if data.as_of() else
+                f"No financial statements were found for {ticker}.")
     if universe.is_financial(ticker, data.industry_of(ticker)):
         return (f"{ticker} is a financial firm. Lending and deposits run through its cash flow, so a cash flow "
                 "model does not fit. P/B and ROE say more.")
@@ -102,7 +103,9 @@ def _problem(ticker: str, symbol: str, s: dict[str, float], shares: float) -> st
         return (f"{ticker} reports in {reported} but trades in {symbol}, so its cash flow cannot be set "
                 "against the price.")
     if pd.isna(s["fcf_ttm"]) and pd.isna(s["fcfe_ttm"]):
-        return "The model needs cash flow for four consecutive quarters, and the source is missing at least one."
+        return ("The model needs cash flow for four consecutive quarters, and "
+                + (f"not all of them were on file and public by {data.as_of():%d %b %Y}." if data.as_of() else
+                   "the source is missing at least one."))
     if not s["fcf_ttm"] > 0:
         return (f"{ticker} had negative free cash flow over the last twelve months "
                 f"({f.compact(s['fcf_ttm'], symbol)}), so growing it forward has no meaning.")

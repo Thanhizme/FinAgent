@@ -73,10 +73,9 @@ def _workspace() -> None:
     st.subheader("Workspace", anchor=False)
     rows = []
     for ticker in data.loaded_tickers():
-        frame = data.prices(ticker)
+        frame, statements = data.stored(ticker)
         if frame is None:
             continue
-        statements = data.fundamentals(ticker)
         rows.append({
             "Ticker": ticker, "Market": universe.market_of(ticker), "Sector": data.sector_label(ticker),
             "From": frame["date"].iloc[0], "To": frame["date"].iloc[-1], "Sessions": len(frame),

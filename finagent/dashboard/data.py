@@ -18,7 +18,7 @@ import streamlit as st
 
 from finagent import paths
 from finagent.dashboard import universe
-from finagent.analysis import analytics
+from finagent.analysis import analytics, point_in_time
 
 logger = logging.getLogger(__name__)
 
@@ -77,18 +77,59 @@ def _load(name: str) -> pd.DataFrame | None:
     return None if frame.empty else frame
 
 
-def version(ticker: str) -> tuple[float, ...]:
-    """Modification times of a ticker's files, to tell fresh results from stale ones."""
+def as_of() -> date | None:
+    """Day chosen in the sidebar. Nothing later may be shown. None means the latest data."""
+    return st.session_state.get("as_of_day")
+
+
+def dated(key: str) -> str:
+    """Widget key for an input whose starting value depends on the data of the chosen day."""
+    return f"{key}_{as_of():%Y%m%d}" if as_of() else key
+
+
+def stored_range(ticker: str) -> tuple[date, date] | None:
+    """First and last session on file, whatever day is chosen."""
+    frame = _load(ticker)
+    return None if frame is None else (frame["date"].iloc[0].date(), frame["date"].iloc[-1].date())
+
+
+def stored(ticker: str) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+    """Prices and statements on file, whatever day is chosen."""
+    return _load(ticker), _load(f"{ticker}_fundamental")
+
+
+def _known(frame: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Rows up to the chosen day."""
+    day = as_of()
+    if frame is None or day is None:
+        return frame
+    frame = point_in_time.rows_until(frame, day)
+    return None if frame.empty else frame
+
+
+def version(ticker: str) -> tuple:
+    """Chosen day and modification times of a ticker's files, to tell fresh results from stale ones."""
     paths = (_path(f"{ticker}{suffix}") for suffix in ("", "_fundamental"))
-    return tuple(p.stat().st_mtime for p in paths if p.exists())
+    day = (as_of(),) if as_of() else ()
+    return *day, *(p.stat().st_mtime for p in paths if p.exists())
 
 
 def prices(ticker: str) -> pd.DataFrame | None:
-    return _load(ticker)
+    """Daily prices, without those too short to measure a change."""
+    frame = _known(_load(ticker))
+    return None if as_of() and frame is not None and len(frame) < 3 else frame
 
 
 def fundamentals(ticker: str) -> pd.DataFrame | None:
-    return _load(f"{ticker}_fundamental")
+    """Quarterly statements that were public on the chosen day, valued at that day's price."""
+    frame, day = _load(f"{ticker}_fundamental"), as_of()
+    if frame is None or day is None:
+        return frame
+    traded = prices(ticker)
+    if traded is None:
+        return None
+    frame = point_in_time.statements(frame, day, analytics.close_series(traded).iloc[-1])
+    return None if frame.empty else frame
 
 
 def snapshot(ticker: str) -> dict[str, float]:
@@ -176,7 +217,7 @@ def sample_analyses() -> list[dict]:
 
 def industry_of(ticker: str) -> str | None:
     """Industry reported by the data source, if any."""
-    frame = fundamentals(ticker)
+    frame = _load(f"{ticker}_fundamental")
     value = frame["industry"].iloc[-1] if frame is not None and "industry" in frame else None
     return None if pd.isna(value) else str(value)
 
@@ -189,7 +230,7 @@ def sector_label(ticker: str) -> str:
 
 def statement_symbol(ticker: str, price_symbol: str) -> str:
     """Currency of the statements: the price symbol, or a code such as TWD when it differs."""
-    frame = fundamentals(ticker)
+    frame = _load(f"{ticker}_fundamental")
     if frame is None or not {"price_currency", "statement_currency"}.issubset(frame.columns):
         return price_symbol
     price, statement = frame[["price_currency", "statement_currency"]].iloc[-1]
@@ -197,19 +238,23 @@ def statement_symbol(ticker: str, price_symbol: str) -> str:
 
 
 def macro() -> pd.DataFrame | None:
-    return _load("macro")
+    frame, day = _load("macro"), as_of()
+    if frame is None or day is None:
+        return frame
+    frame = point_in_time.macro(frame, day)
+    return None if frame.empty else frame
 
 
 def news() -> pd.DataFrame | None:
-    return _load("news")
+    return _known(_load("news"))
 
 
 def benchmark(market: str) -> pd.DataFrame | None:
     """Index of ``market``. Older workspaces keep one file for both markets."""
-    frame = _load(f"benchmark_{market}")
+    frame = _known(_load(f"benchmark_{market}"))
     if frame is not None:
         return frame
-    frame = _load("benchmark")
+    frame = _known(_load("benchmark"))
     if frame is None or "ticker" not in frame.columns:
         return None
     stored = "VN" if "VN" in str(frame["ticker"].iloc[-1]).upper() else "US"
