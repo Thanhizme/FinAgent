@@ -130,16 +130,18 @@ def _risk(ticker: str, market: str, closes: pd.Series) -> None:
     benchmark_frame = data.benchmark(market)
     name = universe.benchmark_name(market)
     lines = window.to_frame(ticker)
-    benchmark = None
+    note = f"{name} is not loaded. Reload this ticker on the Data page to compare."
     if benchmark_frame is not None:
-        benchmark = analytics.close_series(benchmark_frame)
-        lines[name] = benchmark.reindex(window.index).ffill()
+        lines[name] = analytics.align_benchmark(analytics.close_series(benchmark_frame), window.index)
         lines = lines.dropna()
+        note = None
+        if len(lines) < len(window):
+            note = (f"Shows only the dates {name} covers, not the whole period. "
+                    "Reload this ticker to fill the gap.")
     lines = lines / lines.iloc[0] - 1 if not lines.empty else lines
     fig = risk_charts.multi_line(lines, {ticker: theme.ACCENT}, baseline=0) if len(lines) > 1 else None
     ui.chart_card(f"Cumulative return against {name}", fig, key="stock_cumulative",
-                  caption=None if benchmark is not None else
-                  f"{name} is not loaded. Reload this ticker on the Data page to compare.")
+                  caption=note)
 
     left, right = st.columns(2)
     with left:

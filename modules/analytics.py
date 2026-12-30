@@ -39,6 +39,15 @@ def align_closes(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return pd.concat({t: close_series(f) for t, f in frames.items()}, axis=1, join="inner")
 
 
+def align_benchmark(benchmark: pd.Series, dates: pd.DatetimeIndex) -> pd.Series:
+    """Benchmark closes on ``dates``, carrying the last one over short gaps only.
+
+    An older benchmark file must not turn into a flat line after its last session.
+    """
+    aligned = benchmark.reindex(benchmark.index.union(dates)).ffill().reindex(dates)
+    return aligned.where(dates <= benchmark.index[-1] + pd.Timedelta(days=5))
+
+
 def slice_period(prices: pd.DataFrame | pd.Series, period: str):
     """Trim to a trailing window, keeping the base close the return is measured from."""
     if period == "All" or prices.empty:

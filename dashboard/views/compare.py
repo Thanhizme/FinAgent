@@ -62,7 +62,7 @@ def render() -> None:
     benchmark_frame = data.benchmark(market)
     benchmark = None
     if benchmark_frame is not None:
-        benchmark = analytics.close_series(benchmark_frame).reindex(full.index).ffill()
+        benchmark = analytics.align_benchmark(analytics.close_series(benchmark_frame), full.index)
         if benchmark.reindex(closes.index).isna().any():
             benchmark = None
     if benchmark is None:
