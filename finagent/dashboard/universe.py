@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import re
 
+from finagent import companies
+from finagent.companies import name_of  # noqa: F401  Used by the pages.
+
 SECTORS: dict[str, dict[str, list[str]]] = {
     "US": {
         "Information Technology": ["AAPL", "MSFT", "MANH", "TER", "IDCC", "KLIC"],
@@ -44,6 +47,7 @@ SECTORS: dict[str, dict[str, list[str]]] = {
     },
 }
 
+MARKET_NAMES = {"US": "United States", "VN": "Vietnam"}
 FINANCIAL_INDUSTRIES = ("Banks", "Insurance", "Capital Markets", "Asset Management", "Mortgage")
 
 _LOOKUP = {
@@ -65,7 +69,7 @@ def is_listed(ticker: str) -> bool:
 
 
 def sector_of(ticker: str) -> str:
-    return _LOOKUP.get(ticker, ("", "Unclassified"))[1]
+    return _LOOKUP.get(ticker, ("", None))[1] or companies.sector_of(ticker) or "Unclassified"
 
 
 def is_financial(ticker: str, industry: str | None = None) -> bool:
@@ -84,8 +88,10 @@ def tickers_in(market: str) -> list[str]:
 
 
 def sector_peers(ticker: str) -> list[str]:
-    market, sector = _LOOKUP.get(ticker, ("", ""))
-    return [t for t in SECTORS.get(market, {}).get(sector, []) if t != ticker]
+    """Companies of the same sector and market, those of the built-in list first."""
+    market, sector = market_of(ticker), sector_of(ticker)
+    others = companies.in_sector(sector) if market == "US" else []
+    return [t for t in [*SECTORS[market].get(sector, []), *others] if t != ticker]
 
 
 def benchmark_name(market: str) -> str:

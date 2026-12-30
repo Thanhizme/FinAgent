@@ -26,7 +26,7 @@ import yfinance as yf
 import requests
 from dotenv import load_dotenv
 
-from finagent import paths
+from finagent import companies, paths
 
 load_dotenv()
 
@@ -642,7 +642,9 @@ class DataCollector:
     def _get_news_search_terms(self, ticker: str) -> list[str]:
         ticker = ticker.upper()
         terms = [ticker]
-        aliases = self._NEWS_ENTITY_ALIASES.get(ticker, [])
+        # A symbol alone also finds films and visa rules, so ask for the company by name.
+        name = companies.name_of(ticker)
+        aliases = self._NEWS_ENTITY_ALIASES.get(ticker) or ([name] if name else [])
         for alias in aliases:
             if alias not in terms:
                 terms.append(alias)

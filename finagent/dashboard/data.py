@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from finagent import paths
+from finagent import companies, paths
 from finagent.dashboard import universe
 from finagent.analysis import analytics, point_in_time
 
@@ -56,6 +56,13 @@ def _folder() -> Path:
 
 
 def _tickers_in(folder: Path) -> list[str]:
+    return _names_in(str(folder), folder.stat().st_mtime) if folder.exists() else []
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _names_in(path: str, modified: float) -> list[str]:
+    # A folder's time changes whenever a file is added or removed, which is all that matters here.
+    folder = Path(path)
     names = {p.name.removesuffix("_processed.csv") for p in folder.glob("*_processed.csv")}
     return sorted(n for n in names if not n.startswith(SHARED_FILES) and not n.endswith("_fundamental"))
 
@@ -89,8 +96,41 @@ def dated(key: str) -> str:
 
 def stored_range(ticker: str) -> tuple[date, date] | None:
     """First and last session on file, whatever day is chosen."""
-    frame = _load(ticker)
-    return None if frame is None else (frame["date"].iloc[0].date(), frame["date"].iloc[-1].date())
+    path = _path(ticker)
+    return _range(str(path), path.stat().st_mtime) if path.exists() else None
+
+
+@st.cache_data(show_spinner=False, max_entries=512)
+def _range(path: str, modified: float) -> tuple[date, date] | None:
+    try:
+        frame = _read(path, modified)
+    except (pd.errors.EmptyDataError, pd.errors.ParserError):
+        return None
+    return None if frame.empty else (frame["date"].iloc[0].date(), frame["date"].iloc[-1].date())
+
+
+def last_session() -> date | None:
+    """Latest session on file for any stock."""
+    return max((r[1] for t in loaded_tickers() if (r := stored_range(t))), default=None)
+
+
+def outdated() -> list[str]:
+    """Stocks processed before the pipeline corrected ROE, ROA and revenue growth.
+
+    Files written since then also name the currency of the statements.
+    """
+    return [t for t in loaded_tickers() if _is_outdated(t)]
+
+
+def _is_outdated(ticker: str) -> bool:
+    path = _path(f"{ticker}_fundamental")
+    return not using_sample() and path.exists() and "statement_currency" not in _columns(str(path), path.stat().st_mtime)
+
+
+@st.cache_data(show_spinner=False, max_entries=512)
+def _columns(path: str, modified: float) -> list[str]:
+    with open(path, encoding="utf-8") as file:
+        return file.readline().strip().split(",")
 
 
 def stored(ticker: str) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
@@ -143,6 +183,9 @@ def snapshot(ticker: str) -> dict[str, float]:
         # Deposits and lending run through debt, interest and operating cash flow.
         for key in ("current_ratio", "debt_to_equity", "interest_coverage", "cash_conversion_cycle",
                     "fcf_ttm", "fcfe_ttm", "fcf_yield"):
+            result[key] = float("nan")
+    if _is_outdated(ticker):
+        for key in ("revenue_growth", "roe", "roa", "cash_conversion_cycle"):
             result[key] = float("nan")
     result["dcf_price"], result["dcf_upside"] = _dcf_estimate(ticker, result)
     return result
@@ -223,9 +266,9 @@ def industry_of(ticker: str) -> str | None:
 
 
 def sector_label(ticker: str) -> str:
-    """Built-in sector, or the reported industry for symbols outside that list."""
+    """Built-in sector, or the reported industry for symbols that are in none of the lists."""
     sector = universe.sector_of(ticker)
-    return (industry_of(ticker) or sector) if sector == "Unclassified" else sector
+    return industry_of(ticker) or sector if sector == "Unclassified" else sector
 
 
 def statement_symbol(ticker: str, price_symbol: str) -> str:
@@ -245,8 +288,19 @@ def macro() -> pd.DataFrame | None:
     return None if frame.empty else frame
 
 
+@st.cache_data(show_spinner=False, max_entries=8)
+def _on_topic(frame: pd.DataFrame) -> pd.DataFrame:
+    keep = [companies.about(*row) for row in frame[["ticker", "headline", "summary"]].itertuples(index=False)]
+    return frame[keep].drop_duplicates(["ticker", "headline"], keep="last").reset_index(drop=True)
+
+
 def news() -> pd.DataFrame | None:
-    return _known(_load("news"))
+    """Headlines about the loaded companies, without those that only share a ticker with one."""
+    frame = _known(_load("news"))
+    if frame is None:
+        return None
+    frame = _on_topic(frame)
+    return None if frame.empty else frame
 
 
 def benchmark(market: str) -> pd.DataFrame | None:
