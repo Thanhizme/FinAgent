@@ -343,8 +343,11 @@ class DataProcessor:
         if all(c in self.df.columns for c in ['open', 'high', 'low']):
             prev_high = self.df['high'].shift(1)
             prev_low = self.df['low'].shift(1)
-            self.df['gap_up'] = (self.df['open'] > prev_high).fillna(False)
-            self.df['gap_down'] = (self.df['open'] < prev_low).fillna(False)
+            # Dividend-adjusted prices differ by rounding noise, so an open equal to the
+            # previous high could count as a gap on one run and not on the next.
+            tolerance = 1e-6
+            self.df['gap_up'] = (self.df['open'] > prev_high * (1 + tolerance)).fillna(False)
+            self.df['gap_down'] = (self.df['open'] < prev_low * (1 - tolerance)).fillna(False)
         else:
             self.df['gap_up'] = False
             self.df['gap_down'] = False
