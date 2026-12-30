@@ -503,7 +503,7 @@ class DataCollector:
         def download(group: list[str]) -> None:
             try:
                 raw = yf.download(group, start=self.start_date, end=self._yf_end, auto_adjust=True,
-                                  progress=False, group_by="ticker")
+                                  actions=True, progress=False, group_by="ticker")
             except Exception as e:
                 logger.error("Download failed for %s: %s", ", ".join(group), e)
                 return
@@ -513,13 +513,38 @@ class DataCollector:
                 # A batch shares one calendar: drop the days this symbol did not trade.
                 bars = raw[symbol].dropna(how="all")
                 if not bars.empty:
-                    frames[symbol] = self._flatten(bars)
+                    bars = self._flatten(bars)
+                    splits = bars.get("stock splits", pd.Series(0.0, bars.index))
+                    bars = bars.drop(columns=["dividends", "stock splits", "capital gains"], errors="ignore")
+                    frames[symbol] = self._apply_missed_splits(bars, splits) if symbol.endswith(".VN") else bars
 
         download(symbols)
         if len(symbols) > 1:
             for symbol in [s for s in symbols if s not in frames]:
                 download([symbol])
         return frames
+
+    @staticmethod
+    def _apply_missed_splits(bars: pd.DataFrame, splits: pd.Series) -> pd.DataFrame:
+        """Adjust earlier prices for bonus shares that Yahoo lists but dates days after the price fell.
+
+        Vietcombank fell from 93,300 to 62,408 on 3 March 2025, the day its 1.495 bonus issue took effect, and
+        Yahoo lists the issue on 12 March without adjusting the days before the fall. A fall only counts
+        as missed when it matches the listed ratio, give or take a normal day.
+        """
+        bars, dates = bars.copy(), pd.to_datetime(bars["date"])
+        prices = ["open", "high", "low", "close"]
+        for row in splits.index[splits > 1.1]:
+            near = (dates - dates[row]).abs() <= pd.Timedelta(days=30)
+            change = bars["close"].pct_change()[near]
+            missed = change[(change < -0.1) & ((change + 1) * splits[row] - 1).abs().lt(0.07)]
+            if missed.empty:
+                continue
+            before = bars.index < missed.idxmin()
+            bars[[*prices, "volume"]] = bars[[*prices, "volume"]].astype(float)
+            bars.loc[before, prices] /= splits[row]
+            bars.loc[before, "volume"] *= splits[row]
+        return bars
 
     def _yf_symbol(self, ticker: str) -> str:
         """Normalize local ticker to provider symbol for yfinance."""

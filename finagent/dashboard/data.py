@@ -184,9 +184,14 @@ def prices(ticker: str) -> pd.DataFrame | None:
 def fundamentals(ticker: str) -> pd.DataFrame | None:
     """Quarterly statements that were public on the chosen day, valued at that day's price."""
     frame, day = _load(f"{ticker}_fundamental"), as_of()
-    if frame is None or day is None:
-        return frame
+    if frame is None:
+        return None
     traded = prices(ticker)
+    if day is None:
+        if traded is not None and "market_cap" in frame:
+            value = analytics.market_value(frame, analytics.close_series(traded).iloc[-1])
+            frame = frame.assign(market_cap=value)
+        return frame
     if traded is None:
         return None
     frame = point_in_time.statements(frame, day, analytics.close_series(traded).iloc[-1])

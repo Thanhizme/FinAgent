@@ -320,6 +320,21 @@ def free_cash_flow(frame: pd.DataFrame) -> pd.Series:
     return _numeric(frame, "operating_cash_flow") - _numeric(frame, "capital_expenditure").abs()
 
 
+def market_value(frame: pd.DataFrame, close: float) -> float:
+    """Market value from the source, or price times shares when the source missed a bonus issue.
+
+    After Vinhomes doubled its shares in August 2026, Yahoo halved the price but kept the old share count.
+    The count in the statements is only trusted when their earnings per share also explain the P/E of
+    the source, which rules out other share classes and splits that the statements do not include yet.
+    """
+    listed, shares, pe = (float(_numeric(frame, c).iloc[-1]) for c in ("market_cap", "shares_outstanding", "pe"))
+    earnings = _numeric(frame, "eps").tail(QUARTERS_PER_YEAR).sum(min_count=QUARTERS_PER_YEAR)
+    own = close * shares
+    if own > 0 and pe > 0 and 1.1 < own / listed < 3 and abs(close / pe / earnings - 1) < 0.1:
+        return own
+    return listed
+
+
 def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
     """Latest fundamentals: balance sheet at quarter end, flows over twelve months."""
     keys = [
