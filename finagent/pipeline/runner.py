@@ -1,6 +1,8 @@
 
 import argparse
 import logging
+import os
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -8,6 +10,8 @@ from datetime import datetime, timedelta
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 
+from finagent import paths
+from finagent.analysis import point_in_time
 from finagent.pipeline.collector import DataCollector
 from finagent.pipeline.processor import PROCESSED_DATA_DIR, DataProcessor
 from finagent.pipeline.visualizer import DataVisualizer
@@ -29,11 +33,9 @@ logger = logging.getLogger(__name__)
 
 _TODAY         = datetime.today()
 _YESTERDAY     = _TODAY - timedelta(days=1)
-_START_DEFAULT = _TODAY - relativedelta(months=30)      
 
 DEFAULT_TICKERS  = ["V"]
 DEFAULT_END      = _YESTERDAY.strftime("%Y-%m-%d")      
-DEFAULT_START    = _START_DEFAULT.strftime("%Y-%m-%d")  
 
 SUGGESTED_TICKERS = [
     "AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "V", "JPM", "META",
@@ -109,6 +111,27 @@ def prompt_tickers_from_terminal(default_tickers: list[str]) -> list[str]:
 
     return default_tickers
 
+def _past_day(text: str) -> str:
+    try:
+        day = datetime.strptime(text, "%Y-%m-%d")
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text} is not a date such as 2026-07-01") from None
+    if day > _YESTERDAY:
+        raise argparse.ArgumentTypeError("the day must be in the past")
+    return text
+
+
+def _run_in_past_workspace(day: str) -> int:
+    """Start this command again with its files under data/as_of/<day>.
+
+    Every stage, the quant code included, then only finds files without later data.
+    """
+    folder = paths.AS_OF / day
+    logger.info("As of %s: files are kept in %s", day, folder)
+    # Tickers may come from the prompt, so the child process keeps this terminal.
+    return subprocess.run([sys.executable, *sys.argv], env={**os.environ, "FINAGENT_WORKSPACE": str(folder)}).returncode
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="FinAgent",
@@ -123,15 +146,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--start",
-        default=DEFAULT_START,
+        default=None,
         metavar="YYYY-MM-DD",
-        help="Historical data start date (default: 30 months ago).",
+        help="Historical data start date (default: 30 months before the end).",
     )
     parser.add_argument(
         "--end",
         default=DEFAULT_END,
         metavar="YYYY-MM-DD",
         help="Historical data end date (default: yesterday).",
+    )
+    parser.add_argument(
+        "--as-of",
+        type=_past_day,
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Use only what was public on this day, to avoid look-ahead bias. Files go to data/as_of/<day>/.",
     )
     parser.add_argument(
         "--timeframe",
@@ -196,6 +226,26 @@ def add_to_stored(new: pd.DataFrame, filename: str, keys: list[str]) -> pd.DataF
     new, stored = (f.dropna(subset=keys).drop_duplicates(keys, keep="last").set_index(keys) for f in (new, stored))
     combined = new.combine_first(stored.reindex(columns=new.columns)).reset_index()
     return combined[[*keys, *new.columns]].sort_values(keys).reset_index(drop=True)
+
+
+def keep_known(raw_data: dict, day: str) -> dict:
+    """Drop what was not public on ``day`` yet. Prices already stop at that day."""
+    closes = {t: float(frame.sort_values("date")["close"].iloc[-1]) for t, frame in raw_data["prices"].items()}
+    statements = {t: point_in_time.statements(frame, day, closes[t])
+                  for t, frame in raw_data["fundamental"].items() if t in closes}
+    news, macro = raw_data["news"], raw_data["macro"]
+    for pattern in ("*_fundamental.csv", "macro_indicators.csv", "industry_data.csv", "news_*.csv",
+                    "company_profiles.json"):
+        for path in paths.RAW.glob(pattern):
+            path.unlink()  # The untouched downloads still hold later figures.
+    return {
+        **raw_data,
+        "fundamental": {t: frame for t, frame in statements.items() if not frame.empty},
+        "macro": macro if macro is None or macro.empty else point_in_time.macro(macro, day),
+        "news": news if news is None or news.empty else point_in_time.rows_until(news, day),
+        # The source only has the peers' multiples of today.
+        "industry": None,
+    }
 
 
 def run_collection(tickers: list[str], start: str, end: str) -> dict:
@@ -555,6 +605,14 @@ def run_quant_pipeline(tickers: list[str]) -> dict[str, dict]:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    if args.as_of:
+        if paths.WORKSPACE != paths.AS_OF / args.as_of:
+            sys.exit(_run_in_past_workspace(args.as_of))
+        args.end = min(args.end, args.as_of)
+    if args.start is None:
+        args.start = (pd.Timestamp(args.end) - relativedelta(months=30)).strftime("%Y-%m-%d")
+    if args.start >= args.end:
+        parser.error("the start date must be before the end date")
 
     args.tickers = [ticker.upper() for ticker in args.tickers] if args.tickers else prompt_tickers_from_terminal(DEFAULT_TICKERS)
 
@@ -566,6 +624,8 @@ def main() -> None:
 
     try:
         raw_data       = run_collection(args.tickers, args.start, args.end)
+        if args.as_of:
+            raw_data = keep_known(raw_data, args.as_of)
         processed_data = run_processing(raw_data)
         run_visualisation(processed_data, timeframe=args.timeframe)
 

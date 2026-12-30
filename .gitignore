@@ -37,6 +37,7 @@ ENV/
 data/raw/*
 data/processed/*
 data/quant_outputs/*
+data/as_of/
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !data/quant_outputs/.gitkeep
