@@ -29,7 +29,9 @@ def render() -> None:
         return
 
     frames = {t: data.prices(t) for t in tickers}
-    missing = [t for t, frame in frames.items() if frame is None]
+    # A peer fetched by the pipeline has prices but no statements, so it still needs loading.
+    loaded = data.loaded_tickers(market)
+    missing = [t for t, frame in frames.items() if frame is None or t not in loaded]
     if missing:
         note, action = st.columns([4, 1], vertical_alignment="center")
         note.warning(f"No data yet for {', '.join(missing)}. Loading refreshes the whole selection "
