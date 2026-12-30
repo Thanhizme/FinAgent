@@ -38,8 +38,7 @@ def render() -> None:
 
     returns = analytics.trailing_returns(closes)
     day_change = closes.pct_change().iloc[-1]
-    year = frame[pd.to_datetime(frame["date"]) > closes.index[-1] - pd.DateOffset(years=1)]
-    low, high = float(year["low"].min()), float(year["high"].max())
+    low, high = analytics.year_range(frame)
     latest = frame.iloc[-1]
     ui.metric_row([
         ("Close", f.price(closes.iloc[-1], symbol), None, f.signed_percent(day_change, 2)),

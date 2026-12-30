@@ -31,8 +31,7 @@ def render() -> None:
         closes = analytics.close_series(frame)
         if len(closes) < 2:
             continue
-        year = closes[closes.index > closes.index[-1] - pd.DateOffset(years=1)]
-        span = year.max() - year.min()
+        low, high = analytics.year_range(frame)
         rows.append({
             "Ticker": ticker,
             "Sector": universe.sector_of(ticker),
@@ -40,7 +39,7 @@ def render() -> None:
             "1D": closes.iloc[-1] / closes.iloc[-2] - 1,
             **{k: v for k, v in analytics.trailing_returns(closes).items() if k in ("1W", "1M", "YTD", "1Y")},
             "Trend (3M)": analytics.slice_period(closes, "3M").round(2).tolist(),
-            "52W position": (closes.iloc[-1] - year.min()) / span if span else None,
+            "52W position": (closes.iloc[-1] - low) / (high - low) if high > low else None,
             "RSI 14": pd.to_numeric(frame.get("rsi_14"), errors="coerce").iloc[-1] if "rsi_14" in frame else None,
             "Volatility": closes.pct_change().tail(60).std() * analytics.TRADING_DAYS ** 0.5,
             "Updated": closes.index[-1],
@@ -79,7 +78,7 @@ def render() -> None:
             "Trend (3M)": st.column_config.LineChartColumn(color=theme.ACCENT, width="small"),
             "52W position": st.column_config.ProgressColumn(
                 format="percent", min_value=0.0, max_value=1.0, color=theme.ACCENT,
-                help="0% is the 52-week low, 100% the 52-week high, based on closes."),
+                help="0% is the 52-week low, 100% the 52-week high."),
             "RSI 14": st.column_config.NumberColumn(format="%.0f"),
             "Volatility": st.column_config.NumberColumn(format="percent", help="Annualised, last 60 sessions."),
             "Updated": st.column_config.DateColumn(format="DD MMM YYYY"),

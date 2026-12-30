@@ -76,6 +76,13 @@ def trailing_returns(closes: pd.Series) -> dict[str, float]:
     return result
 
 
+def year_range(frame: pd.DataFrame) -> tuple[float, float]:
+    """Lowest low and highest high of the last twelve months."""
+    dates = pd.to_datetime(frame["date"])
+    year = frame[dates > dates.max() - pd.DateOffset(years=1)]
+    return float(year["low"].min()), float(year["high"].max())
+
+
 def monthly_returns(closes: pd.Series) -> pd.Series:
     """Calendar-month returns. The first month starts at the first available close."""
     month_end = closes.resample("ME").last().dropna()
