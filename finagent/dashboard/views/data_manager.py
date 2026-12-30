@@ -37,7 +37,7 @@ def _update_all() -> None:
     """Bring every loaded stock up to the last session, one market at a time."""
     loaded = {m: data.loaded_tickers(m) for m in universe.SECTORS}
     count = sum(map(len, loaded.values()))
-    if not count:
+    if not count or data.last_session() is None:
         return
     note, action = st.columns([5, 1], vertical_alignment="center")
     note.caption(f"{count} stocks loaded, with prices to {data.last_session():%d %b %Y}.")

@@ -151,7 +151,7 @@ def version(ticker: str) -> tuple:
     """Chosen day and modification times of a ticker's files, to tell fresh results from stale ones."""
     paths = (_path(f"{ticker}{suffix}") for suffix in ("", "_fundamental"))
     day = (as_of(),) if as_of() else ()
-    return *day, *(p.stat().st_mtime for p in paths if p.exists())
+    return str(_folder()), *day, *(p.stat().st_mtime for p in paths if p.exists())
 
 
 def prices(ticker: str) -> pd.DataFrame | None:

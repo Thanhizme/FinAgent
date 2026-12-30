@@ -25,6 +25,10 @@ _MONEY = re.compile(
     r"wall street|quarter\w*|results|market|markets|valuation|dividends?|buyback|price target|upgrade[ds]?|"
     r"downgrade[ds]?|nasdaq|nyse|s&p|dow|billion|trillion|ceo|cfo|merger|acqui\w+|antitrust|deal|ipo|etf|"
     r"portfolio|bank|export|capex)\b", re.IGNORECASE)
+# The same word with another meaning.
+_OTHER_SENSE = {"V": re.compile(
+    r"\bvisas?\s+(?:rules?|polic\w+|appli\w+|bans?|free|holders?|program\w*|fees?|require\w+|process\w*|"
+    r"restrict\w+|backlog|interviews?|waivers?|overstay\w*|sponsor\w*)\b", re.IGNORECASE)}
 _RELEASE = re.compile(r"\b(?:web-?(?:dl|rip)|blu-?ray|brrip|[hx]\.?26[45]|\d{3,4}p|s\d{2}e\d{2}|portable|torrent)\b", re.IGNORECASE)
 
 
@@ -64,8 +68,9 @@ def about(ticker: str, headline: object, summary: object = "") -> bool:
     News searches also return pirated films tagged AMZN and visa rules for V, so a ticker alone is not enough.
     """
     title = str(headline)
-    text = title if summary is None or summary != summary else f"{title} {summary}"
-    if _RELEASE.search(text) or not _MONEY.search(text):
+    text = f"{title} {summary}" if isinstance(summary, str) else title
+    other = _OTHER_SENSE.get(ticker)
+    if _RELEASE.search(text) or not _MONEY.search(text) or other and other.search(text):
         return False
     named = any(re.search(rf"\b(?:{re.escape(n)}|{re.escape(n.upper())})\b", text) for n in _known_as(ticker))
     listed = re.search(rf"(?:\$|\b(?:NASDAQ|NYSE|HOSE|HSX)\s*:\s*){re.escape(ticker)}\b", text)

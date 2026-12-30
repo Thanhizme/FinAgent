@@ -122,8 +122,9 @@ def _index_card(table: pd.DataFrame, market: str) -> None:
         closes = {t: analytics.close_series(data.prices(t)) for t in table["Ticker"]}
         lines = pd.DataFrame(closes).sort_index()
         lines = analytics.slice_period(lines.ffill(), period)
-        # Equal parts bought on the first day and then left alone.
-        basket = (lines / lines.bfill().iloc[0]).mean(axis=1).rename("Average of your stocks")
+        # Equal parts bought on the first day and then left alone. The part of a later listing waits as cash.
+        lines = lines.bfill()
+        basket = (lines / lines.iloc[0]).mean(axis=1).rename("Average of your stocks")
         both = basket.to_frame()
         if frame is not None:
             index = analytics.align_benchmark(analytics.close_series(frame), basket.index)
