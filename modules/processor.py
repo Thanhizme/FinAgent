@@ -524,6 +524,13 @@ class DataProcessor:
         expected = pd.Timedelta(days=quarters * 365.25 / QUARTERS_PER_YEAR)
         return (dates - dates.shift(quarters) - expected).abs() <= QUARTER_SPAN_TOLERANCE
 
+    def _trailing_twelve_months(self, column: str) -> pd.Series:
+        """Sum the last four consecutive quarters; NaN when any quarter is missing."""
+        if column not in self.df.columns:
+            return pd.Series(np.nan, index=self.df.index)
+        total = self.df[column].rolling(QUARTERS_PER_YEAR, min_periods=QUARTERS_PER_YEAR).sum()
+        return total.where(self._spans_quarters(QUARTERS_PER_YEAR - 1))
+
     def engineer_fundamental_features(
         self,
         news_df: pd.DataFrame | None = None,
@@ -670,6 +677,11 @@ class DataProcessor:
             / self.df.get('equity', pd.Series(np.nan, index=self.df.index)),
             np.nan,
         )
+
+        ttm_net_income = self._trailing_twelve_months('net_income')
+        for ratio, base in (('roe', 'equity'), ('roa', 'total_assets')):
+            denominator = self.df.get(base, pd.Series(np.nan, index=self.df.index))
+            self.df[ratio] = ttm_net_income / denominator.where(denominator > 0)
 
         avg_receivable = (
             self.df.get('accounts_receivable', pd.Series(np.nan, index=self.df.index))
