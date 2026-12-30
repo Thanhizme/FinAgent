@@ -1252,13 +1252,12 @@ class DataCollector:
                     annual_interest_points.append((pd.Timestamp(ts), float(val)))
             annual_interest_points.sort(key=lambda item: item[0])
 
-        def _fallback_annual_interest(quarter_date: pd.Timestamp) -> float | None:
+        def _quarterly_share_of_annual_interest(quarter_date: pd.Timestamp) -> float | None:
             if not annual_interest_points or pd.isna(quarter_date):
                 return None
             eligible = [v for d, v in annual_interest_points if d <= quarter_date]
-            if eligible:
-                return float(eligible[-1])
-            return float(annual_interest_points[0][1])
+            annual = eligible[-1] if eligible else annual_interest_points[0][1]
+            return float(annual) / 4
 
         rows = []
         for date in dates:
@@ -1285,7 +1284,7 @@ class DataCollector:
                 )
             )
             if interest_expense is None:
-                interest_expense = _fallback_annual_interest(pd.to_datetime(date, errors="coerce"))
+                interest_expense = _quarterly_share_of_annual_interest(pd.to_datetime(date, errors="coerce"))
             ebitda = _v(_row(income, "EBITDA"))
             
             if rev is None and net_inc is None and assets is None and equity is None:
@@ -1758,7 +1757,7 @@ class DataCollector:
                     eq = _v(bal, "Stockholders Equity", "Common Stock Equity")
                     shares = _v(bal, "Ordinary Shares Number", "Share Issued")
                         
-                    roe = (net_inc / eq) if (net_inc and eq and eq != 0) else None
+                    roe = (4 * net_inc / eq) if (net_inc and eq and eq != 0) else None
                     margin = (net_inc / rev) if (net_inc and rev and rev != 0) else None
 
                     price_at_date = None
@@ -1770,9 +1769,9 @@ class DataCollector:
 
                     pe = None
                     if price_at_date and net_inc and shares and shares > 0:
-                        eps = net_inc / shares
-                        if eps > 0:
-                            pe = price_at_date / eps
+                        annualised_eps = 4 * net_inc / shares
+                        if annualised_eps > 0:
+                            pe = price_at_date / annualised_eps
 
                     pb = None
                     if price_at_date and eq and shares and shares > 0:
