@@ -71,6 +71,8 @@ h3 {{ font-size: 1.1rem !important; padding-top: 0.75rem !important; }}
 @media (max-width: 640px) {{
     /* Wide charts scroll inside their card instead of squeezing their labels. */
     [class*="st-key-card_wide"] {{ overflow-x: auto; }}
+    [class*="st-key-card_wide"] :is([data-testid="stElementContainer"], [data-testid="stFullScreenFrame"],
+        [data-testid="stPlotlyChart"]):has(.js-plotly-plot),
     [class*="st-key-card_wide"] [data-testid="stPlotlyChart"] {{ min-width: 760px; }}
 }}
 .fa-news {{ border-bottom: 1px solid {BORDER}; padding: 0.65rem 0; }}
