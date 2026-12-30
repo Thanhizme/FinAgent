@@ -353,13 +353,18 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
     market_cap = last("market_cap")
     # Market value can only be divided by statement figures in the same currency.
     comparable_cap = market_cap if same_currency else np.nan
+    pb = positive("pb")
+    book_multiple = ratio(comparable_cap, last("equity"))
+    if not 0.5 <= pb / book_multiple <= 2 and pd.notna(book_multiple):
+        # Yahoo mixes share classes for some companies: Berkshire B shows a P/B of 0.001.
+        pb = book_multiple
     dcf_valid = text("dcf_is_valid") == "True" and consecutive and same_currency
     return {
         **{k: last(k) for k in (
             "revenue_growth", "roe", "roa", "current_ratio",
             "interest_coverage", "cash_conversion_cycle", "market_cap", "pe")},
         "debt_to_equity": positive("debt_to_equity"),
-        "pb": positive("pb") if same_currency else np.nan,
+        "pb": pb if same_currency else np.nan,
         "gross_margin": ratio(ttm(_numeric(data, "gross_profit")), revenue),
         "operating_margin": ratio(ttm(_numeric(data, "operating_profit")), revenue),
         "net_margin": ratio(net_income, revenue),
