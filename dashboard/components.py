@@ -26,10 +26,9 @@ def remember(key: str, default):
     Streamlit drops widget state when the widget is not rendered, so the value
     is mirrored under a second key. Call before creating the widget.
     """
-    store = f"_saved_{key}"
-    if key not in st.session_state:
-        st.session_state[key] = st.session_state.get(store, default)
-    return store
+    # Assign even when the key exists: a value left by the same key on another
+    # page is not picked up by this page's widget unless it is set again.
+    st.session_state[key] = st.session_state.get(key, st.session_state.get(f"_saved_{key}", default))
 
 
 def save(key: str) -> None:
