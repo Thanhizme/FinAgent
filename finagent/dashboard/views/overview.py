@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import html
+from urllib.parse import urlencode
+
 import pandas as pd
 import streamlit as st
 
 from finagent.dashboard import components as ui
 from finagent.dashboard import data, formatting as f, theme, universe
+from finagent.dashboard.charts import market as market_charts
 from finagent.analysis import analytics
 
+CHANGES = ["1D", "1W", "1M", "YTD", "1Y"]
 
 # Label -> (snapshot key or table column, shown as a percentage).
 FILTERS = {
@@ -23,24 +28,47 @@ FILTERS = {
 def _change_color(value: float) -> str:
     if pd.isna(value) or abs(value) < 0.0005:
         return ""
-    return f"color: {'#2fc447' if value > 0 else '#f0696a'}"
+    return f"color: {theme.UP_TEXT if value > 0 else theme.DOWN_TEXT}"
 
 
 def render() -> None:
     markets = [m for m in universe.SECTORS if data.loaded_tickers(m)]
-    ui.page_header("Overview", "Compare US and Vietnamese stocks on price, risk, fundamentals and valuation")
+    ui.page_header("Market overview", "Your stocks at a glance: what moved, how much, and why it might matter")
     if not markets:
         ui.empty_workspace()
         return
+    ui.data_notice()
     market = markets[0]
     if len(markets) > 1:
-        ui.remember("overview_market", markets[0])
-        market = st.segmented_control("Market", markets, key="overview_market", required=True,
-                                      on_change=ui.save, args=("overview_market",))
+        market = st.segmented_control("Market", markets, required=True, label_visibility="collapsed",
+                                      format_func=universe.MARKET_NAMES.get, **ui.kept("overview_market", markets[0], markets))
     symbol = universe.currency_symbol(market)
+    table = _stocks(market)
+    if table.empty:
+        ui.empty_workspace()
+        return
 
+    _headline_figures(table, market)
+    left, right = st.columns([1.75, 1])
+    with left:
+        _index_card(table, market)
+    with right:
+        _movers(table)
+    _heatmap(table, symbol)
+    _table(table, symbol, market)
+    _headlines(table)
+
+
+def _stocks(market: str) -> pd.DataFrame:
+    tickers = data.loaded_tickers(market)
+    return _measure(tickers, [data.version(t) for t in tickers], data.version(f"benchmark_{market}"))
+
+
+@st.cache_data(show_spinner="Measuring your stocks", max_entries=32)
+def _measure(tickers: list[str], versions: list[tuple], index_version: tuple) -> pd.DataFrame:
+    # The versions hold the chosen day and the file times, so new data or another day is measured again.
     rows = []
-    for ticker in data.loaded_tickers(market):
+    for ticker in tickers:
         frame = data.prices(ticker)
         if frame is None:
             continue
@@ -50,10 +78,11 @@ def render() -> None:
         low, high = analytics.year_range(frame)
         rows.append({
             "Ticker": ticker,
+            "Name": universe.name_of(ticker),
             "Sector": data.sector_label(ticker),
             "Close": closes.iloc[-1],
             "1D": closes.iloc[-1] / closes.iloc[-2] - 1,
-            **{k: v for k, v in analytics.trailing_returns(closes).items() if k in ("1W", "1M", "YTD", "1Y")},
+            **{k: v for k, v in analytics.trailing_returns(closes).items() if k in CHANGES},
             "Trend (3M)": analytics.slice_period(closes, "3M").round(2).tolist(),
             "52W position": (closes.iloc[-1] - low) / (high - low) * 100 if high > low else None,
             "RSI 14": pd.to_numeric(frame.get("rsi_14"), errors="coerce").iloc[-1] if "rsi_14" in frame else None,
@@ -61,43 +90,117 @@ def render() -> None:
             "Updated": closes.index[-1],
             **data.snapshot(ticker),
         })
-    table = pd.DataFrame(rows)
-    if table.empty:
-        ui.empty_workspace()
-        return
+    return pd.DataFrame(rows)
 
-    benchmark = data.benchmark(market)
-    if benchmark is not None:
-        index_closes = analytics.close_series(benchmark)
-        index_card = (data.benchmark_name(market), f"{index_closes.iloc[-1]:,.0f}",
-                      f"Close on {index_closes.index[-1]:%d %b %Y}",
-                      f.signed_percent(index_closes.pct_change().iloc[-1], 2))
+
+def _headline_figures(table: pd.DataFrame, market: str) -> None:
+    items, frame = [], data.benchmark(market)
+    if frame is None:
+        items.append((data.benchmark_name(market), f.MISSING, "Load a stock to add it"))
     else:
-        index_card = (data.benchmark_name(market), f.MISSING,
-                      "Load a stock from this market to add its index.")
-    best, worst = table.loc[table["1D"].idxmax()], table.loc[table["1D"].idxmin()]
-    ui.metric_row([
-        index_card,
-        ("Up last session", f"{(table['1D'] > 0).sum()} of {len(table)}"),
-        ("Best last session", best["Ticker"], None, f.signed_percent(best["1D"], 2)),
-        ("Worst last session", worst["Ticker"], None, f.signed_percent(worst["1D"], 2)),
-    ])
+        closes = analytics.close_series(frame)
+        change = closes.pct_change().iloc[-1]
+        items.append((data.benchmark_name(market), f"{closes.iloc[-1]:,.0f}",
+                      f"{f.signed_percent(change, 2)} on {closes.index[-1]:%d %b}", change))
+    rising = int((table["1D"] > 0).sum())
+    items.append(("Rising", f"{rising} of {len(table)}", "last session"))
+    for label, column in (("Median 1 month", "1M"), ("Median year to date", "YTD")):
+        middle = table[column].median()
+        items.append((label, f.signed_percent(middle), f"{(table[column] > 0).sum()} of {len(table)} up"))
+    sectors = table.groupby("Sector")["1M"].mean().dropna().sort_values()
+    if len(sectors) > 1:
+        for label, place in (("Strongest sector, 1M", -1), ("Weakest sector, 1M", 0)):
+            items.append((label, sectors.index[place], f.signed_percent(sectors.iloc[place]), sectors.iloc[place]))
+    ui.stat_strip(items)
+
+
+def _index_card(table: pd.DataFrame, market: str) -> None:
+    name, frame = data.benchmark_name(market), data.benchmark(market)
+    with st.container(border=True, key="card_overview_index"):
+        period = ui.card_title(f"{name} and your stocks", "Period", ["1M", "3M", "6M", "YTD", "1Y"],
+                               "overview_period", "6M")
+        closes = {t: analytics.close_series(data.prices(t)) for t in table["Ticker"]}
+        lines = pd.DataFrame(closes).sort_index()
+        lines = analytics.slice_period(lines.ffill(), period)
+        # Equal parts bought on the first day and then left alone.
+        basket = (lines / lines.bfill().iloc[0]).mean(axis=1).rename("Average of your stocks")
+        both = basket.to_frame()
+        if frame is not None:
+            index = analytics.align_benchmark(analytics.close_series(frame), basket.index)
+            both.insert(0, name, index)
+        both = both.dropna()
+        if len(both) < 2:
+            st.info("Not enough shared history for this period.")
+            return
+        both = both / both.iloc[0] - 1
+        st.plotly_chart(market_charts.index_line(both, both.columns[0]), width="stretch", theme=None,
+                        key="overview_index", config=ui.PLOT_CONFIG)
+
+
+def _movers(table: pd.DataFrame) -> None:
+    with st.container(border=True, key="card_overview_movers"):
+        period = ui.card_title("Movers", "Movers over", ["1D", "1W", "1M"], "overview_movers", "1D")
+        known = table.dropna(subset=[period]).sort_values(period, ascending=False)
+        count = min(4, max(len(known) // 2, 1))
+        chosen = known if len(known) <= 2 * count else pd.concat([known.head(count), known.tail(count)])
+        widest = chosen[period].abs().max() or 1.0
+        rows = []
+        for row in chosen.itertuples():
+            value = getattr(row, "_" + str(table.columns.get_loc(period) + 1))
+            side = ui.direction(value)
+            rows.append(
+                f"<a class='fa-mover' href='{html.escape(_stock_link(row.Ticker), quote=True)}' target='_self'>"
+                f"<b>{html.escape(row.Ticker)}</b><span>{html.escape(row.Name or row.Sector)}</span>"
+                f"<i><u class='{side}' style='width:{abs(value) / widest:.0%}'></u></i>"
+                f"<em class='fa-num {side}'>{f.signed_percent(value, 2)}</em></a>")
+        st.html("".join(rows))
+
+
+def _stock_link(ticker: str) -> str:
+    day = data.as_of()
+    return "stock?" + urlencode({"ticker": ticker, **({"asof": day.isoformat()} if day else {})})
+
+
+def _heatmap(table: pd.DataFrame, symbol: str) -> None:
+    if len(table) < 3:
+        return
+    with st.container(border=True, key="card_overview_heatmap"):
+        period = ui.card_title("Heatmap", "Heatmap change over", CHANGES, "overview_heat", "1D")
+        fig = market_charts.treemap(table, period, symbol)
+        if fig is None:
+            st.info("Not enough history for this period.")
+            return
+        st.plotly_chart(fig, width="stretch", theme=None, key="overview_treemap", config={"displayModeBar": False})
+        st.caption("Bigger tiles are larger companies. Colour shows the change over the chosen period.")
+
+
+def _table(table: pd.DataFrame, symbol: str, market: str) -> None:
+    view = ui.card_title("All stocks", "Show", ["Price", "Fundamentals"], "overview_view", "Price")
     if table["Updated"].nunique() > 1:
         st.caption("Stocks were last updated on different days. The Updated column shows each date.")
-
-    view = st.segmented_control("Show", ["Price", "Fundamentals"], required=True,
-                                **ui.kept("overview_view", "Price"))
     table = _filtered(table, market)
     if table.empty:
         st.info("No stock matches these filters. Widen a limit or remove a filter.")
         return
-    st.caption("Select a row to open that stock.")
     choice = _price_table(table, symbol, market) if view == "Price" else _fundamental_table(table, symbol, market)
-    picked = choice.selection.rows
-    if picked and "stock_page" in st.session_state:
-        st.session_state["active_ticker"] = table["Ticker"].iloc[picked[0]]
+    st.caption("Click any cell to open that stock. Click a column name to sort.")
+    cells = choice.selection.cells
+    if cells and "stock_page" in st.session_state:
+        st.session_state["active_ticker"] = table["Ticker"].iloc[cells[0][0]]
         ui.save("active_ticker")
         st.switch_page(st.session_state["stock_page"])
+
+
+def _headlines(table: pd.DataFrame) -> None:
+    news = data.news()
+    if news is None:
+        return
+    latest = news[news["ticker"].isin(table["Ticker"])].sort_values("date", ascending=False).head(6)
+    if latest.empty:
+        return
+    with st.container(border=True, key="card_overview_news"):
+        st.markdown("**Latest headlines**")
+        ui.headlines(latest, summary=False)
 
 
 def _filtered(table: pd.DataFrame, market: str) -> pd.DataFrame:
@@ -142,8 +245,10 @@ def _filtered(table: pd.DataFrame, market: str) -> pd.DataFrame:
 def _show(styled, table: pd.DataFrame, key: str, columns: dict):
     # The rows are part of the key, so a selection never carries over to a filtered table.
     return st.dataframe(
-        styled, key=f"{key}_{hash(tuple(table['Ticker']))}", on_select="rerun", selection_mode="single-row",
-        hide_index=True, width="stretch", column_config=columns,
+        styled, key=f"{key}_{hash(tuple(table['Ticker']))}", on_select="rerun", selection_mode="single-cell",
+        hide_index=True, width="stretch",
+        column_config={"Ticker": st.column_config.TextColumn(pinned=True, width="small"),
+                       "Name": st.column_config.TextColumn(width="medium"), **columns},
         placeholder=f.MISSING,
         height=36 * (len(table) + 1) + 2 if len(table) < 18 else 640,
     )
@@ -157,15 +262,15 @@ def _fundamental_table(table: pd.DataFrame, symbol: str, market: str):
         "revenue_growth": ("Revenue growth", f.signed_percent),
         "debt_to_equity": ("Debt / equity", f.number), "fcf_yield": ("FCF yield", f.percent),
     }
-    shown = table[["Ticker", "Sector", *columns]].rename(columns={k: label for k, (label, _) in columns.items()})
+    shown = table[["Ticker", "Name", *columns]].rename(columns={k: label for k, (label, _) in columns.items()})
     styled = shown.style.format(dict(columns.values()))
     return _show(styled, table, f"overview_fundamentals_{market}", {})
 
 
 def _price_table(table: pd.DataFrame, symbol: str, market: str):
-    changes = ["1D", "1W", "1M", "YTD", "1Y"]
-    table = table[["Ticker", "Sector", "Close", *changes, "Trend (3M)", "52W position", "RSI 14",
-                   "Volatility (60D)", "Updated"]]
+    changes = CHANGES
+    table = table[["Ticker", "Name", "Close", *changes, "Trend (3M)", "52W position", "RSI 14",
+                   "Volatility (60D)", "Sector", "Updated"]]
     styled = table.style.format(
         {"Close": lambda v: f.price(v, symbol), **dict.fromkeys(changes, f.signed_percent),
          "Volatility (60D)": f.percent}
