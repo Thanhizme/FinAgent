@@ -66,18 +66,18 @@ def render() -> None:
 
 
 def _technical(ticker: str, frame: pd.DataFrame, year_range: tuple[float, float]) -> None:
-    a, b, c, d = st.columns([1.6, 1.95, 1.55, 1.3])
-    timeframe = a.segmented_control("Bars", ["Daily", "Weekly", "Monthly"], default="Daily",
-                                    key="stock_bars", required=True)
-    period = b.segmented_control("Range", RANGES, default="6M", key="stock_range", required=True)
-    overlays = c.multiselect("Overlays", [*technical.OVERLAYS, "Bollinger Bands"],
-                             default=["MA 20", "MA 50"], key="stock_overlays")
-    panels = d.multiselect("Panels", technical.PANELS, default=["Volume", "RSI"], key="stock_panels")
-    e, g = st.columns([3.25, 3.1], vertical_alignment="bottom")
-    marked = e.multiselect("Mark events", list(technical.EVENTS), key="stock_events",
+    a, b, c = st.columns([2.5, 3.3, 3.4])
+    timeframe = a.segmented_control("Bars", ["Daily", "Weekly", "Monthly"], required=True,
+                                    **ui.kept("stock_bars", "Daily"))
+    period = b.segmented_control("Range", RANGES, required=True, **ui.kept("stock_range", "6M"))
+    marked = c.multiselect("Mark events", list(technical.EVENTS), **ui.kept("stock_events", []),
                            format_func=lambda c: technical.EVENTS[c][0], disabled=timeframe != "Daily",
                            placeholder="None", help="Available on daily bars.")
-    show_levels = g.toggle("Show 52-week high and low", key="stock_levels")
+    d, e, g = st.columns([3.4, 3.2, 2.6], vertical_alignment="bottom")
+    overlays = d.multiselect("Overlays", [*technical.OVERLAYS, "Bollinger Bands"],
+                             **ui.kept("stock_overlays", ["MA 20", "MA 50"]))
+    panels = e.multiselect("Panels", technical.PANELS, **ui.kept("stock_panels", ["Volume", "RSI"]))
+    show_levels = g.toggle("Show 52-week high and low", **ui.kept("stock_levels", False))
 
     bars = analytics.add_indicators(analytics.resample_ohlcv(frame, timeframe))
     window = analytics.slice_period(bars.set_index("date"), period).reset_index()
@@ -111,10 +111,10 @@ def _technical(ticker: str, frame: pd.DataFrame, year_range: tuple[float, float]
 
 def _risk(ticker: str, market: str, closes: pd.Series) -> None:
     a, b, _ = st.columns([2.2, 1, 2])
-    period = a.segmented_control("Period", ["3M", "6M", "YTD", "1Y", "All"], default="All",
-                                 key="risk_period", required=True)
-    rf = b.number_input("Risk-free rate (%)", 0.0, 20.0, data.risk_free_default(market), 0.25,
-                        key=f"stock_rf_{market}") / 100
+    period = a.segmented_control("Period", ["3M", "6M", "YTD", "1Y", "All"], required=True,
+                                 **ui.kept("risk_period", "All"))
+    rf = b.number_input("Risk-free rate (%)", 0.0, 20.0, step=0.25,
+                        **ui.kept(f"risk_free_{market}", data.risk_free_default(market))) / 100
     window = analytics.slice_period(closes, period)
     m = analytics.performance_metrics(window, rf)
     ui.metric_row([

@@ -36,6 +36,17 @@ def save(key: str) -> None:
     st.session_state[f"_saved_{key}"] = st.session_state[key]
 
 
+def kept(key: str, default, options=None) -> dict:
+    """Widget arguments that carry a setting across pages.
+
+    ``options`` guards choices that can disappear, such as benchmark metrics.
+    """
+    remember(key, default)
+    if options is not None and st.session_state[key] not in options:
+        st.session_state[key] = default
+    return {"key": key, "on_change": save, "args": (key,)}
+
+
 def metric_row(items: list[tuple]) -> None:
     """Render ``(label, value, help, delta)`` tuples as equal cards."""
     for column, item in zip(st.columns(len(items)), items):

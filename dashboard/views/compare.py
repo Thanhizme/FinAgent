@@ -45,10 +45,10 @@ def render() -> None:
         st.warning("These tickers share too few trading days. Reload them together on the Data page.")
         return
     a, b, c = st.columns([2.4, 1.1, 1.8], vertical_alignment="bottom")
-    period = a.segmented_control("Period", ["1M", "3M", "6M", "YTD", "1Y", "All"], default="1Y",
-                                 key="compare_period", required=True)
-    rf = b.number_input("Risk-free rate (%)", 0.0, 20.0, data.risk_free_default(market), 0.25,
-                        key=f"compare_rf_{market}") / 100
+    period = a.segmented_control("Period", ["1M", "3M", "6M", "YTD", "1Y", "All"], required=True,
+                                 **ui.kept("compare_period", "1Y"))
+    rf = b.number_input("Risk-free rate (%)", 0.0, 20.0, step=0.25,
+                        **ui.kept(f"risk_free_{market}", data.risk_free_default(market))) / 100
     closes = analytics.slice_period(full, period)
     c.caption(f"{closes.index[0]:%d %b %Y} to {closes.index[-1]:%d %b %Y}, "
               f"{len(closes) - 1} shared sessions")
@@ -123,7 +123,7 @@ def _selection() -> tuple[str, list[str]]:
 def _performance(tickers, closes, full, benchmark, name, colors) -> None:
     lines = closes / closes.iloc[0] - 1
     modes = ["Return"] + ([f"Relative to {name}"] if benchmark is not None else [])
-    mode = st.segmented_control("Show", modes, default="Return", key="compare_mode", required=True)
+    mode = st.segmented_control("Show", modes, required=True, **ui.kept("compare_mode", "Return", modes))
     if benchmark is not None:
         market_line = benchmark.reindex(closes.index)
         market_line = market_line / market_line.iloc[0] - 1
@@ -212,9 +212,9 @@ def _risk(tickers, closes, full, benchmark, name, colors, rf) -> None:
 
     a, b, _ = st.columns([2.6, 1.4, 1.5])
     choices = list(ROLLING) if benchmark is not None else list(ROLLING)[:2]
-    choice = a.segmented_control("Rolling metric", choices, default="Volatility",
-                                 key="compare_rolling_metric", required=True)
-    window = b.select_slider("Window (sessions)", [20, 30, 60, 90, 120], value=60, key="compare_window")
+    choice = a.segmented_control("Rolling metric", choices, required=True,
+                                 **ui.kept("compare_rolling_metric", "Volatility", choices))
+    window = b.select_slider("Window (sessions)", [20, 30, 60, 90, 120], **ui.kept("compare_window", 60))
     metric, axis, hover = ROLLING[choice]
     # Warm up on earlier history so the line fills the selected period when it can.
     rolling = analytics.rolling_metric(full, metric, window, benchmark, rf)
