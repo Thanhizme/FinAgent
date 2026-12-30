@@ -1,43 +1,43 @@
 ﻿# ==============================================================
 #  FinAgent - Python Dependencies
 #  Install with: pip install -r requirements.txt
+#  Versions are the ones the project is tested with (Python 3.14).
 # ==============================================================
 
 # --- Data Collection ---
-yfinance>=0.2.40           # Yahoo Finance stock price & fundamentals
-vnstock>=4.0.0             # VN market data client used for official VNINDEX history (VCI source)
-requests>=2.32.0           # HTTP client for REST APIs
-httpx>=0.27.0              # Async-capable HTTP client (Alpha Vantage, NewsAPI)
-beautifulsoup4>=4.12.0     # HTML parsing for web scraping
-lxml>=5.2.0                # Fast XML/HTML parser backend for BeautifulSoup
+yfinance==1.3.0            # Yahoo Finance stock price & fundamentals
+requests==2.34.0           # HTTP client for REST APIs
+httpx==0.28.1              # Async-capable HTTP client (Alpha Vantage, NewsAPI)
+beautifulsoup4==4.14.3     # HTML parsing for web scraping
+lxml==6.1.0                # Fast XML/HTML parser backend for BeautifulSoup
 
 # --- Data Processing ---
-pandas>=2.2.0              # Core tabular data manipulation
-numpy>=1.26.0              # Numerical computing
-scipy>=1.13.0              # Statistical functions (Z-score, IQR helpers)
-ta>=0.11.0                 # Technical analysis indicators used by processor/visualizer
+pandas==3.0.3              # Core tabular data manipulation
+numpy==2.4.4               # Numerical computing
+scipy==1.17.1              # Statistical functions (Z-score, IQR helpers)
+ta==0.11.0                 # Technical analysis indicators used by processor/visualizer
 
 # --- Visualisation ---
-matplotlib>=3.9.0          # Static chart rendering
-seaborn>=0.13.0            # Statistical visualisation (heatmap, KDE)
-plotly>=5.22.0             # Interactive charts
-kaleido>=0.2.1             # Static image export for Plotly figures
-streamlit>=1.57.0          # Lightweight web app UI for running pipeline and viewing charts
+matplotlib==3.10.9         # Static chart rendering
+seaborn==0.13.2            # Statistical visualisation (heatmap, KDE)
+plotly==6.7.0              # Interactive charts
+kaleido==1.3.0             # Static image export for Plotly figures
+streamlit==1.57.0          # Lightweight web app UI for running pipeline and viewing charts
 
 # --- AI / LLM Integration ---
-google-genai>=1.20.0       # Google Gemini SDK (default provider)
+google-genai==2.0.1        # Google Gemini SDK (default provider)
 
 # --- Environment & Configuration ---
-python-dotenv>=1.0.1       # Load .env variables into os.environ
-python-dateutil>=2.9.0     # Accurate relative date arithmetic (relativedelta)
+python-dotenv==1.2.2       # Load .env variables into os.environ
+python-dateutil==2.9.0.post0 # Accurate relative date arithmetic (relativedelta)
 
 # --- Jupyter (optional - for notebooks/) ---
-jupyter>=1.0.0
-ipykernel>=6.29.0
+jupyter==1.1.1
+ipykernel==7.2.0
 
 # --- Development & Code Quality ---
-black>=24.4.0              # Code formatter (PEP 8)
-flake8>=7.1.0              # Linter
-isort>=5.13.0              # Import sorter
-pytest>=8.2.0              # Test runner
-pytest-cov>=5.0.0          # Coverage reporting
+black==26.3.1              # Code formatter (PEP 8)
+flake8==7.3.0              # Linter
+isort==8.0.1               # Import sorter
+pytest==9.0.3              # Test runner
+pytest-cov==7.1.0          # Coverage reporting
