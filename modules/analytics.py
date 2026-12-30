@@ -345,7 +345,7 @@ def fundamental_snapshot(frame: pd.DataFrame | None) -> dict[str, float]:
 HEALTH_SCALE = {
     "Growth": ("revenue_growth", -0.10, 0.30),
     "Profitability": ("net_margin", 0.0, 0.30),
-    "Return on equity": ("roe", 0.0, 0.30),
+    "ROE": ("roe", 0.0, 0.30),
     "Liquidity": ("current_ratio", 0.5, 2.5),
     "Low leverage": ("debt_to_equity", 2.0, 0.0),
     "Interest cover": ("interest_coverage", 1.0, 15.0),
