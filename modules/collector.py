@@ -425,7 +425,7 @@ class DataCollector:
         "legal":             ["lawsuit", "regulatory", "sanction", "compliance", "fine", "penalty", "sec", "investigation", "fraud"],
     }
     _MEDIA_RELEASE = re.compile(
-        r"\b(?:480|720|1080|2160)p\b|\bweb-?(?:dl|rip)\b|\bblu-?ray\b|\bhdtv\b|\b[xh]\.?26[45]\b", re.IGNORECASE
+        r"\b(?:web-?(?:dl|rip)|bluray|brrip|x26[45])\b", re.IGNORECASE
     )
 
     _NEWS_ENTITY_ALIASES = {
