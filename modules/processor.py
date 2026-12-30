@@ -696,9 +696,10 @@ class DataProcessor:
             + self.df.get('accounts_payable', pd.Series(np.nan, index=self.df.index)).shift(1)
         ) / 2
 
+        # Flows are quarterly: annualise turnover so it matches the 365-day basis below.
         self.df['receivable_turnover'] = np.where(
             avg_receivable.notna() & (avg_receivable != 0),
-            self.df.get('revenue', pd.Series(np.nan, index=self.df.index)) / avg_receivable,
+            QUARTERS_PER_YEAR * self.df.get('revenue', pd.Series(np.nan, index=self.df.index)) / avg_receivable,
             np.nan,
         )
         self.df['days_sales_outstanding'] = np.where(
@@ -709,7 +710,7 @@ class DataProcessor:
 
         self.df['inventory_turnover'] = np.where(
             avg_inventory.notna() & (avg_inventory != 0),
-            self.df.get('cogs', pd.Series(np.nan, index=self.df.index)) / avg_inventory,
+            QUARTERS_PER_YEAR * self.df.get('cogs', pd.Series(np.nan, index=self.df.index)) / avg_inventory,
             np.nan,
         )
         self.df['days_inventory_outstanding'] = np.where(
@@ -725,7 +726,7 @@ class DataProcessor:
         )
         self.df['payable_turnover'] = np.where(
             avg_payable.notna() & (avg_payable != 0),
-            purchase / avg_payable,
+            QUARTERS_PER_YEAR * purchase / avg_payable,
             np.nan,
         )
         self.df['days_payable_outstanding'] = np.where(
