@@ -1052,12 +1052,8 @@ class DataProcessor:
         if filename.endswith("_fundamental_processed.csv"):
             return FUNDAMENTAL_EXPORT_COLUMNS
 
-        if filename.endswith("_processed.csv") and filename not in {
-            "benchmark_processed.csv",
-            "industry_processed.csv",
-            "macro_processed.csv",
-            "news_processed.csv",
-        }:
+        shared = ("benchmark", "industry", "macro", "news")
+        if filename.endswith("_processed.csv") and not filename.startswith(shared):
             return PRICE_EXPORT_COLUMNS
 
         return None

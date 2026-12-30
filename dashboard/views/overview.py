@@ -63,7 +63,7 @@ def render() -> None:
                       f.signed_percent(index_closes.pct_change().iloc[-1], 2))
     else:
         index_card = (data.benchmark_name(market), f.MISSING,
-                      "The last data load covered the other market.")
+                      "Load a stock from this market to add its index.")
     best, worst = table.loc[table["1D"].idxmax()], table.loc[table["1D"].idxmin()]
     ui.metric_row([
         index_card,

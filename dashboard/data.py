@@ -18,7 +18,7 @@ from modules import analytics
 APP_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = APP_DIR / "data" / "processed" / "processed_data"
 RAW_DIR = APP_DIR / "data" / "raw"
-SHARED_FILES = {"benchmark", "industry", "macro", "news"}
+SHARED_FILES = ("benchmark", "industry", "macro", "news")
 
 
 @st.cache_data(show_spinner=False, max_entries=256)
@@ -114,8 +114,8 @@ def macro() -> pd.DataFrame | None:
     return _load("macro")
 
 
-def industry() -> pd.DataFrame | None:
-    return _load("industry")
+def industry(market: str) -> pd.DataFrame | None:
+    return _load(f"industry_{market}")
 
 
 def news() -> pd.DataFrame | None:
@@ -123,10 +123,10 @@ def news() -> pd.DataFrame | None:
 
 
 def benchmark(market: str) -> pd.DataFrame | None:
-    """Return the stored benchmark only if it belongs to ``market``.
-
-    The pipeline keeps a single benchmark file, overwritten by every run.
-    """
+    """Index of ``market``. Older workspaces keep one file for both markets."""
+    frame = _load(f"benchmark_{market}")
+    if frame is not None:
+        return frame
     frame = _load("benchmark")
     if frame is None or "ticker" not in frame.columns:
         return None
@@ -157,7 +157,7 @@ def loaded_tickers(market: str | None = None) -> list[str]:
     if not PROCESSED_DIR.exists():
         return []
     names = {p.name.removesuffix("_processed.csv") for p in PROCESSED_DIR.glob("*_processed.csv")}
-    tickers = sorted(n for n in names if n not in SHARED_FILES and not n.endswith("_fundamental"))
+    tickers = sorted(n for n in names if not n.startswith(SHARED_FILES) and not n.endswith("_fundamental"))
     tickers = [t for t in tickers if not _is_peer_only(t)]
     return [t for t in tickers if market is None or universe.market_of(t) == market]
 

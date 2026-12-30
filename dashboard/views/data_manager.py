@@ -62,7 +62,7 @@ def _loader() -> None:
             st.error(problem)
         if st.button("Load data", type="primary", disabled=not tickers or problem is not None):
             ui.run_and_report(tickers, start, end)
-        st.caption("A run takes a few minutes. It also replaces the shared benchmark, macro and news files.")
+        st.caption("A run takes a few minutes. It also updates the index, macro and news for these stocks.")
 
 
 def _workspace() -> None:

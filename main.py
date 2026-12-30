@@ -3,7 +3,6 @@ import argparse
 import logging
 import sys
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import pandas as pd
 from dateutil.relativedelta import relativedelta
@@ -194,6 +193,26 @@ def usable_prices(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return usable
 
 
+def add_to_stored(new: pd.DataFrame, filename: str, keys: list[str]) -> pd.DataFrame:
+    """Combine this run's rows with the stored file, so other dates and tickers survive.
+
+    New values win. A stored value only fills in where this run has none.
+    """
+    path = PROCESSED_DATA_DIR / filename
+    try:
+        stored = pd.read_csv(path)
+    except (FileNotFoundError, pd.errors.EmptyDataError):
+        return new
+    if stored.empty or not set(keys).issubset(stored.columns):
+        return new
+    new = new.copy()
+    for frame in (new, stored):
+        frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    new, stored = (f.dropna(subset=keys).drop_duplicates(keys, keep="last").set_index(keys) for f in (new, stored))
+    combined = new.combine_first(stored.reindex(columns=new.columns)).reset_index()
+    return combined[[*keys, *new.columns]].sort_values(keys).reset_index(drop=True)
+
+
 def run_collection(tickers: list[str], start: str, end: str) -> dict:
     logger.info("Stage 1: Data Collection")
     market = _infer_market_from_tickers(tickers)
@@ -208,6 +227,7 @@ def run_collection(tickers: list[str], start: str, end: str) -> dict:
     collector.market = _infer_market_from_tickers(collector.tickers)
 
     raw_data = {
+        "market"      : "VN" if collector.market == "VN" else "US",
         "prices"      : prices,
         "benchmark"   : collector.fetch_benchmark(),
         "peers"       : usable_prices(collector.fetch_peers()),
@@ -234,10 +254,8 @@ def build_processors(raw_data: dict) -> dict:
         logger.info("  Processing benchmark")
         processed["benchmark"] = DataProcessor(df=bm_df, ticker="benchmark").run_pipeline()
     else:
-        logger.warning("  Benchmark data unavailable; writing empty benchmark_processed.csv to avoid stale reuse")
+        logger.warning("  Benchmark data unavailable for this run. The stored benchmark stays as it is.")
         processed["benchmark"] = pd.DataFrame(columns=["date", "ticker", "close", "volume"])
-        benchmark_path = Path(__file__).resolve().parent / "data" / "processed" / "processed_data" / "benchmark_processed.csv"
-        processed["benchmark"].to_csv(benchmark_path, index=False)
 
     processed["peers"] = {}
     for ticker, df in raw_data.get("peers", {}).items():
@@ -251,7 +269,9 @@ def build_processors(raw_data: dict) -> dict:
         p = DataProcessor(df=news_df, ticker="news")
         p.process_news()
         processed["news"] = p.df
-        p._save_csv(filename="news_processed.csv")
+        DataProcessor(
+            df=add_to_stored(p.df, "news_processed.csv", ["date", "ticker"]), ticker="news",
+        )._save_csv(filename="news_processed.csv")
     elif news_df is not None:
         # A failed or empty request must not erase the headlines collected earlier.
         news_path = PROCESSED_DATA_DIR / "news_processed.csv"
@@ -289,7 +309,9 @@ def build_processors(raw_data: dict) -> dict:
         p.remove_duplicates()
         p.handle_missing_values(strategy="ffill")
         processed["macro"] = p.df
-        p._save_csv(filename="macro_processed.csv")
+        DataProcessor(
+            df=add_to_stored(p.df, "macro_processed.csv", ["date"]), ticker="macro",
+        )._save_csv(filename="macro_processed.csv")
 
     industry_df = raw_data.get("industry")
     if industry_df is not None and not industry_df.empty:
@@ -299,7 +321,7 @@ def build_processors(raw_data: dict) -> dict:
         p.remove_duplicates()
         p.handle_missing_values(strategy="ffill")
         processed["industry"] = p.df
-        p._save_csv(filename="industry_processed.csv")
+        p._save_csv(filename=f"industry_{raw_data.get('market', 'US')}_processed.csv")
 
     logger.info("Wrapper: build_processors() hoan tat.")
     return processed
@@ -308,6 +330,7 @@ def run_processing(raw_data: dict) -> dict:
     logger.info("Stage 2: Data Processing")
 
     processed_data = build_processors(raw_data)
+    market = raw_data.get("market", "US")
     benchmark_df = processed_data.get("benchmark")
     has_benchmark = (
         benchmark_df is not None
@@ -378,8 +401,14 @@ def run_processing(raw_data: dict) -> dict:
         if all_null_columns:
             logger.info("Dropping benchmark all-null columns before save: %s", all_null_columns)
             benchmark_processor.df = benchmark_processor.df.drop(columns=all_null_columns)
-        benchmark_processor._save_csv()
         processed_data["benchmark"] = benchmark_processor.df
+        # One file per market: loading Vietnamese stocks must not replace the US index.
+        filename = f"benchmark_{market}_processed.csv"
+        benchmark_processor.df = add_to_stored(benchmark_processor.df, filename, ["date", "ticker"])
+        latest_symbol = processed_data["benchmark"]["ticker"].iloc[-1]
+        # A fallback index has another level, so it cannot continue the stored one.
+        benchmark_processor.df = benchmark_processor.df[benchmark_processor.df["ticker"] == latest_symbol]
+        benchmark_processor._save_csv(filename=filename)
 
     logger.info("Processing complete.")
     return processed_data
