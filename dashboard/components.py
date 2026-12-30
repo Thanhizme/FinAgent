@@ -97,21 +97,34 @@ def run_and_report(tickers: list[str], start: date, end: date) -> None:
 
         def on_line(line: str) -> None:
             message = line.rsplit("|", 1)[-1].strip()
-            if message.startswith("Stage ") and "complete" not in message:
-                stage.markdown(message)
+            if message.startswith(("Stage ", "Fetching ")) and "complete" not in message:
+                stage.markdown(message.split(" (")[0])
 
         ok, logs = data.run_pipeline(tickers, start, end, on_line)
-        missing = [t for t in tickers if data.prices(t) is None]
+        missing = [t for t in tickers if f"No price data for {t}." in logs]
         st.session_state["pipeline_logs"] = logs
         st.session_state["pipeline_ok"] = ok
         if not ok:
+            if len(missing) == len(tickers):
+                status.update(label=f"No price data found for {', '.join(missing)}", state="error")
+                stage.markdown("Check the spelling. US symbols follow Yahoo Finance.")
+                return
             status.update(label="The pipeline stopped before finishing", state="error")
             stage.markdown("Open **Data** to read the log, then try again.")
             return
         status.update(label="Data updated", state="complete")
-    if missing:
-        st.toast(f"No price data found for {', '.join(missing)}")
+    # Shown after the rerun, which clears everything drawn so far.
+    st.session_state["load_result"] = ([t for t in tickers if t not in missing], missing)
     st.rerun()
+
+
+def load_result() -> None:
+    """Confirm the last data load once, on the page that started it."""
+    loaded, missing = st.session_state.pop("load_result", ([], []))
+    if loaded:
+        st.success(f"Loaded {', '.join(loaded)}.", icon=":material/check_circle:")
+    if missing:
+        st.warning(f"No price data found for {', '.join(missing)}. Check the spelling.")
 
 
 def default_window() -> tuple[date, date]:

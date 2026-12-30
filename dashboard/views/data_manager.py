@@ -15,6 +15,7 @@ MAX_PER_RUN = 12
 
 def render() -> None:
     ui.page_header("Data", "Load tickers into your workspace or bring them up to date")
+    ui.load_result()
     _loader()
     _workspace()
     logs = st.session_state.get("pipeline_logs")

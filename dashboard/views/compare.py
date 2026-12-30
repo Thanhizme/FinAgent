@@ -22,6 +22,7 @@ ROLLING = {
 
 def render() -> None:
     ui.page_header("Compare", f"Put 2 to {theme.MAX_SERIES} stocks from one market side by side")
+    ui.load_result()
     market, tickers = _selection()
     if len(tickers) < 2:
         st.info("Choose at least two tickers to compare.")

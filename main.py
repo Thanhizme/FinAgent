@@ -162,8 +162,15 @@ def run_collection(tickers: list[str], start: str, end: str) -> dict:
     market = _infer_market_from_tickers(tickers)
     collector = DataCollector(tickers=tickers, start_date=start, end_date=end, market=market)
 
+    prices = collector.fetch_stock_prices()
+    if not prices:
+        logger.error("No price data found for %s. Check the symbols.", ", ".join(tickers))
+        sys.exit(1)
+    # Unknown symbols would fail every later step, so continue without them.
+    collector.tickers = [t for t in collector.tickers if t in prices]
+
     raw_data = {
-        "prices"      : collector.fetch_stock_prices(),
+        "prices"      : prices,
         "benchmark"   : collector.fetch_benchmark(),
         "peers"       : collector.fetch_peers(),
         "fundamental" : collector.fetch_financial_statements(),
@@ -171,7 +178,7 @@ def run_collection(tickers: list[str], start: str, end: str) -> dict:
         "industry"    : collector.fetch_industry_data(),
         "news"        : collector.fetch_news(query=" ".join(tickers)),
     }
-    logger.info("Data collection complete - %d ticker(s) collected.", len(tickers))
+    logger.info("Data collection complete - %d ticker(s) collected.", len(prices))
     return raw_data
 
 def drop_untraded_bars(prices: pd.DataFrame) -> pd.DataFrame:
