@@ -151,10 +151,13 @@ def sample_notice() -> None:
     """Say so when the pages show the bundled sample instead of the user's own data."""
     if not data.using_sample() or not data.loaded_tickers():
         return
-    last = max(data.prices(t)["date"].iloc[-1] for t in data.loaded_tickers())
+    last = {market: f"{max(data.prices(t)['date'].iloc[-1] for t in tickers):%d %b %Y}"
+            for market in ("US", "VN") if (tickers := data.loaded_tickers(market))}
+    same_day = len(set(last.values())) == 1
+    dates = next(iter(last.values())) if same_day else " and ".join(f"{day} ({m})" for m, day in last.items())
     action = ("This is a read-only demo. Run FinAgent on your computer to load other stocks." if data.is_demo()
               else "Load your own stocks on the **Data** page to replace it.")
-    st.caption(f":material/dataset: Sample data to {last:%d %b %Y}. {action}")
+    st.caption(f":material/dataset: Sample data to {dates}. {action}")
 
 
 def empty_workspace() -> None:
