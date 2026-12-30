@@ -194,8 +194,21 @@ class DataCollector:
     "MSB": ["LPB"],
     "BVB": ["ABB"],
     "ABB": ["BVB"],
+    "CTG": ["TCB"],
+    "TCB": ["CTG"],
+    "MBB": ["VPB"],
+    "VPB": ["MBB"],
+    "ACB": ["STB"],
+    "STB": ["ACB"],
+    "HDB": ["ACB"],
+    "VIB": ["SSB"],
+    "SSB": ["VIB"],
+    "SHB": ["TPB"],
+    "TPB": ["SHB"],
 
     # 2) Bat dong san
+    "VRE": ["BCM"],
+    "BCM": ["VRE"],
     "VHM": ["VIC"],
     "VIC": ["VHM"],
     "KDH": ["NLG"],
@@ -204,6 +217,7 @@ class DataCollector:
     "HQC": ["DRH"],
 
     # 3) Thuc pham & Do uong
+    "SAB": ["VNM"],
     "VNM": ["MSN"],
     "MSN": ["VNM"],
     "PAN": ["VHC"],
@@ -337,6 +351,8 @@ class DataCollector:
 
     _VN_TICKERS = {
         "VCB", "BID", "LPB", "MSB", "BVB", "ABB",
+        "CTG", "TCB", "MBB", "VPB", "ACB", "STB", "HDB", "VIB", "SSB", "SHB", "TPB",
+        "VRE", "BCM", "SAB",
         "VHM", "VIC", "KDH", "NLG", "DRH", "HQC",
         "VNM", "MSN", "PAN", "VHC", "ANV", "IDI",
         "SSI", "VND", "VCI", "HCM", "BSI", "FTS",

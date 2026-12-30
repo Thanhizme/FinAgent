@@ -19,9 +19,12 @@ SECTORS: dict[str, dict[str, list[str]]] = {
         "Communication Services": ["GOOGL", "META", "PINS", "TTWO", "CNK", "YELP"],
     },
     "VN": {
-        "Banking": ["VCB", "BID", "LPB", "MSB", "BVB", "ABB"],
-        "Real Estate": ["VHM", "VIC", "KDH", "NLG", "DRH", "HQC"],
-        "Food & Beverage": ["VNM", "MSN", "PAN", "VHC", "ANV", "IDI"],
+        "Banking": [
+            "VCB", "BID", "CTG", "TCB", "MBB", "VPB", "ACB", "STB", "HDB", "VIB", "SSB", "SHB", "TPB",
+            "LPB", "MSB", "BVB", "ABB",
+        ],
+        "Real Estate": ["VHM", "VIC", "VRE", "BCM", "KDH", "NLG", "DRH", "HQC"],
+        "Food & Beverage": ["VNM", "MSN", "SAB", "PAN", "VHC", "ANV", "IDI"],
         "Financial Services": ["SSI", "VND", "VCI", "HCM", "BSI", "FTS"],
         "Basic Resources": ["HPG", "GVR", "HSG", "NKG", "TVN", "VGS"],
         "Oil & Gas": ["GAS", "PLX", "PVS", "PVD", "PVC", "PVB"],
