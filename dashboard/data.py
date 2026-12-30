@@ -17,6 +17,7 @@ from modules import analytics
 
 APP_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = APP_DIR / "data" / "processed" / "processed_data"
+RAW_DIR = APP_DIR / "data" / "raw"
 SHARED_FILES = {"benchmark", "industry", "macro", "news"}
 
 
@@ -101,12 +102,17 @@ def benchmark(market: str) -> pd.DataFrame | None:
     return frame if stored == market else None
 
 
+def _is_peer_only(ticker: str) -> bool:
+    return (RAW_DIR / f"peer_{ticker}.csv").exists() and not (RAW_DIR / f"{ticker}_prices.csv").exists()
+
+
 def loaded_tickers(market: str | None = None) -> list[str]:
-    """Tickers with a processed price file."""
+    """Tickers the user loaded, without the peers the pipeline fetches on its own."""
     if not PROCESSED_DIR.exists():
         return []
     names = {p.name.removesuffix("_processed.csv") for p in PROCESSED_DIR.glob("*_processed.csv")}
     tickers = sorted(n for n in names if n not in SHARED_FILES and not n.endswith("_fundamental"))
+    tickers = [t for t in tickers if not _is_peer_only(t)]
     return [t for t in tickers if market is None or universe.market_of(t) == market]
 
 
