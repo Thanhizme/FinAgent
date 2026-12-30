@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+
 import pandas as pd
 import streamlit as st
 
@@ -311,9 +313,7 @@ def _fundamentals(tickers, snapshots, colors) -> None:
         ("Interest cover", "interest_coverage", f.multiple, 1),
         ("Cash conversion cycle", "cash_conversion_cycle", f.days, -1),
     ])
-    ui.chart_card("Financial health", fundamental_charts.health_radars(
-        {t: analytics.health_scores(snapshots[t]) for t in tickers}, colors),
-        key="compare_health", caption=HEALTH_NOTE)
+    _health(tickers, snapshots, colors)
     by_label = {r[0]: r for r in rows}
     chosen = ["Revenue growth (YoY)", "Net margin (TTM)", "ROE (TTM)", "Debt / equity",
               "Current ratio", "Interest cover"]
@@ -324,6 +324,25 @@ def _fundamentals(tickers, snapshots, colors) -> None:
     st.caption("TTM means trailing twelve months. It shows N/A when the source is missing one of the "
                "last four quarters.")
     ui.comparison_table(rows, tickers, key="compare_fundamental_table")
+
+
+def _health(tickers, snapshots, colors) -> None:
+    """One radar per stock, in separate charts so that they can stack on a narrow screen."""
+    with st.container(border=True, key="card_compare_health"):
+        st.markdown("**Financial health**")
+        st.caption(HEALTH_NOTE)
+        figures = {t: fundamental_charts.health_radars({t: analytics.health_scores(snapshots[t])}, colors)
+                   for t in tickers}
+        if missing := [t for t, fig in figures.items() if fig is None]:
+            st.caption(f"Too few figures for {', '.join(missing)}.")
+        shown = [t for t in tickers if t not in missing]
+        for start in range(0, len(shown), 4):
+            for slot, ticker in zip(st.columns(min(len(shown), 4)), shown[start:start + 4]):
+                with slot:
+                    st.html(f"<div class='fa-center'>{html.escape(ticker)}</div>")
+                    figure = figures[ticker].update_layout(height=250, margin=dict(l=60, r=50, t=20, b=20))
+                    st.plotly_chart(figure.update_polars(angularaxis_tickfont_size=11), width="stretch", theme=None,
+                                    key=f"compare_health_{ticker}", config=ui.PLOT_CONFIG)
 
 
 def _valuation(tickers, snapshots, full, colors, symbol) -> None:
@@ -344,6 +363,8 @@ def _valuation(tickers, snapshots, full, colors, symbol) -> None:
         [r[:3] for r in rows[1:4]], tickers, colors), key="compare_multiples", wide=True,
         caption="Multiples use the market price from the last data load. N/A means negative earnings or "
                 "equity, a missing quarter, or statements in another currency than the share price.")
+    if given := [t for t in tickers if pd.isna(snapshots[t]["net_income_ttm"]) and pd.notna(snapshots[t]["pe"])]:
+        st.caption(f"The P/E of {', '.join(given)} is the one Yahoo gives, because a quarter is missing on file.")
     dcf = pd.DataFrame({
         "price": {t: snapshots[t]["dcf_price"] / (1 + snapshots[t]["dcf_upside"]) for t in tickers},
         "dcf": {t: snapshots[t]["dcf_price"] for t in tickers},

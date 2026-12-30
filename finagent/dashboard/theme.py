@@ -161,10 +161,14 @@ h3 {{ font-size: 1.05rem !important; padding: 1rem 0 0.1rem !important; letter-s
 .fa-news:last-child {{ border-bottom: 0; }}
 .fa-news b {{ font-weight: 600; }}
 .fa-news small {{ color: {MUTED}; }}
+.fa-center {{ text-align: center; font-weight: 600; }}
+.st-key-browser_history {{ display: none; }}
 .fa-foot {{ color: {MUTED}; font-size: 0.78rem; line-height: 1.5; }}
 .fa-foot a {{ color: {ACCENT_TEXT}; text-decoration: none; }}
 @media (max-width: 1250px) {{
     .fa-strip {{ grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); }}
+    .st-key-card_compare_health [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap; }}
+    .st-key-card_compare_health [data-testid="stColumn"] {{ min-width: calc(50% - 1rem); }}
     /* Heatmaps and movers need the whole width before their text collides. */
     [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :is(.st-key-card_wide_compare_monthly,
         .st-key-card_overview_movers)) {{ flex-wrap: wrap; }}
@@ -183,6 +187,7 @@ h3 {{ font-size: 1.05rem !important; padding: 1rem 0 0.1rem !important; letter-s
         :first-child:nth-last-child(4), :first-child:nth-last-child(4) ~ *) {{ min-width: calc(50% - 1rem); }}
 }}
 @media (max-width: 640px) {{
+    .st-key-card_compare_health [data-testid="stColumn"] {{ min-width: 100%; }}
     /* The chart buttons would cover the legend, and pinching does their job. */
     .modebar, [data-testid="stElementToolbar"] {{ display: none !important; }}
     .block-container {{ padding: 3.4rem 0.9rem 2.5rem; }}

@@ -129,7 +129,7 @@ def metric_bars(
     """Small multiples, one per metric, each on its own scale."""
     rows = math.ceil(len(metrics) / columns)
     fig = make_subplots(rows=rows, cols=columns, subplot_titles=[m[0] for m in metrics],
-                        horizontal_spacing=0.09, vertical_spacing=0.30 / rows)
+                        horizontal_spacing=0.11, vertical_spacing=0.30 / rows)
     for index, (label, values, fmt) in enumerate(metrics):
         row, col = index // columns + 1, index % columns + 1
         numbers = [values.get(t, float("nan")) for t in tickers]
@@ -142,8 +142,8 @@ def metric_bars(
             hovertemplate=f"%{{y}}<br>{label}: %{{text}}<extra></extra>", row=row, col=col,
         )
         low, high = min([0, *known]), max([0, *known])
-        room = ((high - low) or 1) * 0.35
-        fig.update_xaxes(range=[low - (room if low < 0 else 0), high + room], showticklabels=False,
+        room = ((high - low) or 1) * 0.5
+        fig.update_xaxes(range=[low - (room * 1.3 if low < 0 else 0), high + room], showticklabels=False,
                          showgrid=False, zeroline=True, zerolinecolor=theme.BORDER, row=row, col=col)
         fig.update_yaxes(autorange="reversed", showgrid=False, type="category",
                          tickfont=dict(color=theme.MUTED), row=row, col=col)

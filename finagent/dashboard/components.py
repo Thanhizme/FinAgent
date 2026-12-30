@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import textwrap
 from datetime import date, timedelta
+from urllib.parse import parse_qsl
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -121,25 +122,49 @@ def share_link(name: str, tickers: list[str]) -> None:
         st.query_params.pop(name, None)
 
 
-def follow_back_button() -> None:
-    """Load the page again when Back or Forward leads to another stock on the same page.
+# Streamlit does not run the page again when Back changes only the query, and reports the old query when it
+# changes the page. This reports the real address instead, and keeps one history entry per action of the user.
+_BROWSER_HISTORY = st.components.v2.component("browser_history", js="""
+export default function ({ setTriggerValue }) {
+    const first = !window.faHistory;
+    const state = (window.faHistory ??= { acted: false });
+    state.report = (address) => setTriggerValue("address", address);
+    if (!first) return;
+    const push = history.pushState.bind(history);
+    history.pushState = (data, title, url) => {
+        if (state.acted) push(data, title, url);
+        else history.replaceState(data, title, url);
+        state.acted = false;
+    };
+    for (const kind of ["pointerdown", "keydown"])
+        window.addEventListener(kind, () => { state.acted = true; }, true);
+    window.addEventListener("popstate", (event) => {
+        if (location.hash) return;
+        event.stopImmediatePropagation();
+        state.acted = false;
+        state.report({ path: location.pathname, search: location.search });
+    }, true);
+}
+""")
 
-    Streamlit changes the address then, but not what the page shows. An address without its stock is only a
-    step on the way to the full one, so Back skips it. Browsers without the Navigation API keep the old behaviour.
-    """
-    st.html("""<script>
-    if (window.navigation && !window.faFollowsBack) {
-        window.faFollowsBack = true;
-        navigation.addEventListener("currententrychange", (event) => {
-            if (event.navigationType !== "traverse") return;
-            const before = new URL(event.from.url);
-            if (before.pathname !== location.pathname || before.search === location.search) return;
-            const needed = { stock: "ticker", compare: "tickers" }[location.pathname.split("/").pop()];
-            if (needed && !new URLSearchParams(location.search).has(needed)) history.back();
-            else location.reload();
-        });
-    }
-    </script>""", unsafe_allow_javascript=True)
+
+def follow_browser_history(pages: list, current) -> None:
+    """Show what the address says after Back or Forward, without losing the rest of the session."""
+    with st.container(key="browser_history"):
+        address = _BROWSER_HISTORY(key="browser_address", on_address_change=lambda: None).address
+    if not address:
+        return
+    asked = dict(parse_qsl(address["search"].lstrip("?")))
+    for name in ("ticker", "tickers", "asof"):
+        st.session_state.pop(f"_link_{name}", None)
+    if "asof" not in asked:
+        for key in ("as_of_input", "_saved_as_of_input"):
+            st.session_state.pop(key, None)
+    name = address["path"].rstrip("/").rsplit("/", 1)[-1]
+    target = next((p for p in pages if p.url_path == name), pages[0])
+    if target.url_path != current.url_path:
+        st.switch_page(target, query_params=asked)
+    st.query_params.from_dict(asked)
 
 
 def metric_row(items: list[tuple]) -> None:
@@ -196,7 +221,7 @@ def comparison_table(
             marks.loc[label, best] = f"background-color: {theme.ACCENT}33; font-weight: 600"
     st.dataframe(
         text.style.apply(lambda _: marks, axis=None), width="stretch", key=key,
-        height=36 * (len(rows) + 1) + 2,
+        height=35 * (len(rows) + 1) + 2,
     )
 
 
