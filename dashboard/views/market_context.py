@@ -54,13 +54,18 @@ def _macro() -> None:
         return
     region = st.segmented_control("Economy", ["US", "VN"], default="US", key="macro_region", required=True)
     series = INDICATORS[region]
-    present = [c for c in series if c in macro]
-    ui.chart_card(
-        "Indicators", context_charts.macro_panels(macro, series), key="macro_panels",
-        caption="Latest value in each title. Monthly and yearly series look like steps because they "
-                "hold their last published value.",
-        table=macro[["date", *present]].iloc[::-1].rename(columns={c: series[c][0] for c in present}),
-    )
+    present = [c for c in series if c in macro and macro[c].notna().any()]
+    st.caption("Monthly and yearly series look like steps because they hold their last published value.")
+    if not present:
+        st.info("No indicators were collected for this economy.")
+    # Separate charts, unlike subplots, stack on a narrow screen.
+    for start in range(0, len(present), 3):
+        for slot, column in zip(st.columns(3), present[start:start + 3]):
+            label, suffix = series[column]
+            latest = macro[column].dropna().iloc[-1]
+            with slot:
+                ui.chart_card(f"{label} · {latest:,.2f}{suffix}",
+                              context_charts.macro_line(macro, column, label, suffix), key=f"macro_{region}_{column}")
 
     pick_ticker, pick_factor = st.columns(2)
     with pick_ticker:

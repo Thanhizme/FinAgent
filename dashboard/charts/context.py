@@ -6,7 +6,6 @@ import math
 
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
 from dashboard import theme
 
@@ -17,27 +16,15 @@ SENTIMENT = {
 }
 
 
-def macro_panels(macro: pd.DataFrame, series: dict[str, tuple[str, str]], columns: int = 3) -> go.Figure | None:
-    """Small multiples of macro levels; ``series`` maps column to (label, suffix)."""
-    present = {c: v for c, v in series.items() if c in macro and macro[c].notna().any()}
-    if not present:
-        return None
-    rows = math.ceil(len(present) / columns)
-    fig = make_subplots(rows=rows, cols=columns, vertical_spacing=0.32 / rows, horizontal_spacing=0.07,
-                        subplot_titles=[f"{label} · {macro[c].dropna().iloc[-1]:,.2f}{suffix}"
-                                        for c, (label, suffix) in present.items()])
-    for index, (column, (label, suffix)) in enumerate(present.items()):
-        fig.add_scatter(
-            x=macro["date"], y=macro[column], mode="lines", showlegend=False,
-            line=dict(color=theme.ACCENT, width=2),
-            hovertemplate=f"%{{x|%d %b %Y}}<br>{label} %{{y:,.2f}}{suffix}<extra></extra>",
-            row=index // columns + 1, col=index % columns + 1,
-        )
-    theme.style(fig, 210 * rows + 30)
+def macro_line(macro: pd.DataFrame, column: str, label: str, suffix: str) -> go.Figure:
+    fig = go.Figure(go.Scatter(
+        x=macro["date"], y=macro[column], mode="lines", showlegend=False,
+        line=dict(color=theme.ACCENT, width=2),
+        hovertemplate=f"%{{x|%d %b %Y}}<br>{label} %{{y:,.2f}}{suffix}<extra></extra>",
+    ))
     fig.update_yaxes(nticks=4)
     fig.update_xaxes(nticks=4)
-    fig.update_annotations(font=dict(color=theme.INK, size=13))
-    return fig
+    return theme.style(fig, 180, margin=dict(l=8, r=8, t=8, b=8))
 
 
 def sensitivity_bars(values: pd.DataFrame, labels: dict[str, str]) -> go.Figure | None:
