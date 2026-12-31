@@ -32,14 +32,18 @@ needed. If the app is asleep, wake it with the button on the page. Or go straigh
 | **Macro & News** | US and Vietnamese indicators, sensitivity of a stock to macro moves, headline sentiment and topics |
 | **AI Analysis** | A Gemini briefing for one stock or a pair, written from the figures on the other pages |
 | **Data** | Load or refresh tickers with live pipeline progress |
+| **Strategies** | Backtest results side by side. Only when you run the app yourself, not in the demo |
 
 **As of** in the sidebar takes every page back to a past day and hides everything that was not public yet.
 
 The address of the Stock and Compare pages follows your selection, so you can copy it to share a view.
 
-**Strategy lab.** Write a trading strategy in one short file and compare it with others on the same stocks, days
-and costs: rules, ranking, pairs, machine learning or Bayesian. A strategy that uses future data is rejected.
-It runs on your own computer: `python -m finagent.quant run`. See the [guide](docs/strategies.md).
+**Strategy lab.** Write a trading strategy in one short file and backtest it against others on the same stocks,
+days and costs. A strategy that uses future data is rejected. Three examples are included: a moving-average
+cross, a multi-factor score and a Bayesian volatility model. Ranking, pairs and machine learning strategies are
+planned. It runs on your own computer: `python -m finagent.quant run`. See the [guide](docs/strategies.md).
+
+**Built with** Python, pandas, NumPy, SciPy, Streamlit, Plotly, yfinance and the Gemini API.
 
 ## Design decisions
 

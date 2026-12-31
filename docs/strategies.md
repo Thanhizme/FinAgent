@@ -9,9 +9,9 @@ and costs, and is checked for look-ahead bias before its result is saved.
 finagent/quant/
   strategies/              One file per strategy, in the folder of its method
     rules/                 ma_cross.py (the example to copy), multi_factor.py
-    ranking/               Momentum, value, low volatility across many stocks
-    pairs/                 Long one stock, short a related one
-    machine_learning/      Models trained on the past
+    ranking/               Planned: momentum, value, low volatility across many stocks
+    pairs/                 Planned: long one stock, short a related one
+    machine_learning/      Planned: models trained on the past
     bayesian/              har_volatility.py
     base.py                What a strategy has to provide
   market.py                Ten years of prices, checked for errors
