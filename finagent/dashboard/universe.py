@@ -56,6 +56,8 @@ _LOOKUP = {
     for sector, tickers in sectors.items()
     for ticker in tickers
 }
+# Funds have no statements, so they are left out.
+_LOOKUP |= {t: ("US", sector) for t, sector in companies.well_known().items() if t not in _LOOKUP and sector != "Funds"}
 _TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9\-]{0,11}$")
 
 
@@ -64,7 +66,7 @@ def market_of(ticker: str) -> str:
 
 
 def is_listed(ticker: str) -> bool:
-    """Whether the ticker is in the built-in list."""
+    """Whether the ticker is one that the dashboard offers."""
     return ticker in _LOOKUP
 
 
@@ -83,8 +85,8 @@ def is_financial(ticker: str, industry: str | None = None) -> bool:
     return sector_of(ticker) in {"Banking", "Financials", "Financial Services", "Insurance"}
 
 
-def tickers_in(market: str) -> list[str]:
-    return sorted(t for t, (m, _) in _LOOKUP.items() if m == market)
+def tickers_in(market: str, sector: str | None = None) -> list[str]:
+    return sorted(t for t, (m, s) in _LOOKUP.items() if m == market and sector in (None, s))
 
 
 def sector_peers(ticker: str) -> list[str]:

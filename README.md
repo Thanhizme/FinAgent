@@ -6,9 +6,9 @@ FinAgent compares US and Vietnamese stocks on price, risk, fundamentals and valu
 pipeline collects prices, financial statements, macro series and news, checks them, and feeds an
 interactive dashboard. A separate quant extension turns the same data into signals and backtests.
 
-**[Open the live demo](https://finagent-thanhizme.streamlit.app/)** with sample data for 14 stocks. Pick any
-other listed stock and it is fetched for you. No installation or account needed. If the app is asleep, wake
-it with the button on the page. Or go straight to:
+**[Open the live demo](https://finagent-thanhizme.streamlit.app/)** with sample data for 14 stocks. Pick one
+of more than 200 other US and Vietnamese companies and it is fetched for you. No installation or account
+needed. If the app is asleep, wake it with the button on the page. Or go straight to:
 
 - [Four US stocks side by side](https://finagent-thanhizme.streamlit.app/compare?tickers=AAPL,MSFT,LMT,XOM)
 - [Vietnamese stocks against the VN-Index](https://finagent-thanhizme.streamlit.app/compare?tickers=FPT,HPG,VNM,GAS)
@@ -59,7 +59,7 @@ It runs on your own computer: `python -m finagent.quant run`. See the [guide](do
   be checked against the other pages. It can still be wrong, and the page says so.
 - **Fast loading.** Prices are downloaded in one batch and independent sources run side by side. Loading
   four US stocks went from about 95 to 20 seconds.
-- **A safe public demo.** It opens on sample files and fetches other listed stocks when a visitor picks them,
+- **A safe public demo.** It opens on sample files and fetches other companies when a visitor picks them,
   for the same dates as the sample. Each stock is fetched once and shared. No API key is involved.
 
 ## Quick start

@@ -48,9 +48,14 @@ def sector_of(ticker: str) -> str | None:
     return _companies().get(ticker, (None, None))[1] or None
 
 
+def well_known() -> dict[str, str]:
+    """Sector of every company that is not among the built-in stocks of ``universe``."""
+    return {ticker: sector for ticker, (_, sector) in _companies().items() if sector}
+
+
 def in_sector(sector: str) -> list[str]:
     """Well-known US companies of ``sector`` that are not among the built-in stocks."""
-    return [ticker for ticker, (_, group) in _companies().items() if group == sector]
+    return [ticker for ticker, group in well_known().items() if group == sector]
 
 
 def _known_as(ticker: str) -> list[str]:

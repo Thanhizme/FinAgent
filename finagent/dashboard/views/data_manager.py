@@ -74,7 +74,7 @@ def _loader() -> None:
         market = a.selectbox("Market", list(universe.SECTORS), key="load_market",
                              format_func=universe.MARKET_NAMES.get)
         sector = b.selectbox("Sector", ["All sectors", *universe.SECTORS[market]], key=f"load_sector_{market}")
-        options = universe.tickers_in(market) if sector == "All sectors" else universe.SECTORS[market][sector]
+        options = universe.tickers_in(market, None if sector == "All sectors" else sector)
         key = f"load_tickers_{market}"
         kept = st.session_state.get(key, [])
         picked = st.multiselect(
