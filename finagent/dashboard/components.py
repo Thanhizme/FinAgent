@@ -34,7 +34,7 @@ def _freshness() -> str:
         return ""
     age = (date.today() - last).days
     if data.using_sample():
-        return f"<span class='fa-status past'>Sample data to {last:%d %b %Y}</span>"
+        return f"<span class='fa-status past'>Sample data to {_sample_dates()}</span>"
     old = age > STALE_AFTER
     note = f" · {age} days old" if old else ""
     return f"<span class='fa-status{' old' if old else ''}'>Data to {last:%d %b %Y}{note}</span>"
@@ -315,17 +315,22 @@ def default_window() -> tuple[date, date]:
     return end - timedelta(days=730), end
 
 
+def _sample_dates() -> str:
+    """Last day of the sample, for each market when they differ."""
+    last = {market: f"{max(data.stored_range(t)[1] for t in tickers):%d %b %Y}"
+            for market in ("US", "VN") if (tickers := data.loaded_tickers(market))}
+    if len(set(last.values())) == 1:
+        return next(iter(last.values()))
+    return " and ".join(f"{day} ({market})" for market, day in last.items())
+
+
 def sample_notice() -> None:
     """Say so when the pages show the bundled sample instead of the user's own data."""
     if not data.using_sample() or not data.loaded_tickers():
         return
-    last = {market: f"{max(data.stored_range(t)[1] for t in tickers):%d %b %Y}"
-            for market in ("US", "VN") if (tickers := data.loaded_tickers(market))}
-    same_day = len(set(last.values())) == 1
-    dates = next(iter(last.values())) if same_day else " and ".join(f"{day} ({m})" for m, day in last.items())
     action = ("Other stocks you pick are fetched from Yahoo Finance for the same dates." if data.is_demo()
               else "Load your own stocks on the **Data** page to replace it.")
-    st.caption(f":material/dataset: Sample data to {dates}. {action}")
+    st.caption(f":material/dataset: Sample data to {_sample_dates()}. {action}")
 
 
 def as_of_picker() -> None:

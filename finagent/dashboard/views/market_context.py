@@ -46,7 +46,8 @@ def render() -> None:
     ui.page_header(title(), "What is moving around your stocks")
     if data.using_sample() and data.news() is None:
         _macro()
-        st.caption("Headlines appear here once you load your own stocks with a NewsAPI key.")
+        if not data.is_demo():
+            st.caption("Headlines appear here once you load your own stocks with a NewsAPI key.")
         return
     macro_tab, news_tab = st.tabs(["Macro", "News"])
     with macro_tab:

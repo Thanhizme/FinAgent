@@ -130,22 +130,20 @@ executed by `run_pipeline()` which saves the result to `data/processed/`.
 | --------------------------------------------------------------------- | ----------------------------------- |
 | `daily_return`                                                        | $r_t = (P_t - P_{t-1}) / P_{t-1}$   |
 | `log_return`                                                          | $\ln(P_t / P_{t-1})$                |
-| `cum_return_7d`, `cum_return_30d`, `cum_return_90d`, `cum_return_ytd` | Cumulative returns over each window |
+| `cum_return_7`, `cum_return_30`, `cum_return_90`, `cum_return_ytd`    | Cumulative returns over each window |
 
 **Feature engineering — trend indicators:**
 
 | Column                                 | Description                                   |
 | -------------------------------------- | --------------------------------------------- |
-| `ma7`, `ma20`, `ma30`, `ma50`, `ma200` | Simple moving averages                        |
-| `ema12`, `ema26`                       | Exponential moving averages (inputs for MACD) |
+| `ma20`, `ma50`, `ma200`                | Simple moving averages                        |
 
 **Feature engineering — volatility & risk:**
 
 | Column                              | Description                                          |
 | ----------------------------------- | ---------------------------------------------------- |
-| `volatility_20`, `volatility_60`    | Rolling std dev of daily returns (annualised)        |
+| `volatility_30`, `volatility_60`    | Rolling std dev of daily returns (annualised)        |
 | `bb_upper`, `bb_middle`, `bb_lower` | Bollinger Bands (20-day, 2 σ)                        |
-| `atr_14`                            | Average True Range (14-day)                          |
 | `drawdown`                          | Peak-to-trough drawdown                              |
 | `sharpe_ratio`                      | Rolling 252-day annualised Sharpe ratio              |
 | `beta`                              | Rolling 60-day beta vs benchmark (first 60 rows NaN) |

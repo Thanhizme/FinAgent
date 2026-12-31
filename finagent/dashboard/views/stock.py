@@ -127,8 +127,9 @@ def _until(ticker: str) -> str:
     frame = data.fundamentals(ticker)
     if frame is None:
         return "no statements"
-    if pd.isna(data.snapshot(ticker)["net_income_ttm"]):
-        return "as given by Yahoo"
+    known = data.snapshot(ticker)
+    if pd.isna(known["net_income_ttm"]):
+        return "needs four quarters" if pd.isna(known["pe"]) else "as given by Yahoo"
     return f"year to {frame['date'].iloc[-1]:%b %Y}"
 
 
