@@ -40,11 +40,27 @@ def _update_all() -> None:
     if not count or data.last_session() is None:
         return
     note, action = st.columns([5, 1], vertical_alignment="center")
-    note.caption(f"{count} stocks loaded, with prices to {data.last_session():%d %b %Y}.")
+    note.caption(f"{count} stocks loaded, with prices to {data.last_session():%d %b %Y}." + _late_sessions(loaded))
     asked = action.button("Update all", icon=":material/update:", width="stretch", key="update_all_here")
     if asked or st.session_state.pop("update_all_now", False):
         groups = [group[i:i + MAX_PER_RUN] for group in loaded.values() for i in range(0, len(group), MAX_PER_RUN)]
         ui.run_and_report(groups, *ui.default_window())
+
+
+def _late_sessions(loaded: dict[str, list[str]]) -> str:
+    """Say so when the index already has sessions that Yahoo has not published for the stocks."""
+    notes = []
+    for market, tickers in loaded.items():
+        index = data.benchmark(market)
+        ends = [r[1] for t in tickers if (r := data.stored_range(t))]
+        if index is None or not ends or data.as_of():
+            continue
+        newest = index["date"].iloc[-1].date()
+        if max(ends) < newest:
+            notes.append(f" The {data.benchmark_name(market)} runs to {newest:%d %b %Y}, but the stocks loaded from "
+                         f"{universe.MARKET_NAMES[market]} end on {max(ends):%d %b}. If an update does not change "
+                         "that, Yahoo has no trades for the later sessions yet.")
+    return "".join(notes)
 
 
 def _loader() -> None:
