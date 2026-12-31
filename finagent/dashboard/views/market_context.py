@@ -129,13 +129,20 @@ def _macro() -> None:
 
 
 def _inflation(macro: pd.DataFrame) -> pd.Series:
-    """Change of the US price index over twelve months, in percent."""
+    """Change of the US price index from the same month a year earlier, in percent.
+
+    The file repeats the last index until the next release. A month that only repeats the one before has no
+    figure of its own yet, so it keeps the last known rate.
+    """
     if "us_cpi" not in macro:
         return pd.Series(float("nan"), macro.index)
-    index = pd.Series(pd.to_numeric(macro["us_cpi"], errors="coerce").to_numpy(), macro["date"])
-    index = index[~index.index.duplicated(keep="last")].ffill()
-    before = index.reindex(index.index - pd.DateOffset(years=1), method="ffill").to_numpy()
-    return macro["date"].map((index / before - 1) * 100)
+    # On a past day the dates are those of the release.
+    lag = pd.Timedelta(days=point_in_time.MACRO_LAG["us_cpi"] if data.as_of() else 0)
+    months = (macro["date"] - lag).dt.to_period("M")
+    index = pd.to_numeric(macro["us_cpi"], errors="coerce").groupby(months).last().dropna()
+    index = index[index.diff() != 0]
+    rate = (index / index.reindex(index.index - 12).to_numpy() - 1) * 100
+    return months.map(rate.dropna().reindex(sorted(months.unique()), method="ffill"))
 
 
 def _by_year(series: pd.Series, column: str) -> pd.Series:
