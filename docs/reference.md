@@ -220,7 +220,7 @@ adds to these files; it does not remove other tickers, dates or markets.
 | File                                 | Description                                  | Main columns |
 | ------------------------------------ | -------------------------------------------- | ------------ |
 | `<TICKER>_processed.csv`             | Prices and indicators                        | OHLCV, `daily_return`, `ma20`, `ma50`, `ma200`, `rsi_14`, `macd_line`, `bb_upper`, `bb_lower`, `volatility_30`, `volatility_60`, `beta`, `var_95`, `drawdown`, `sharpe_ratio`, `relative_strength`, event flags |
-| `<TICKER>_fundamental_processed.csv` | Quarterly statements and ratios              | `revenue`, `net_income`, `equity`, `total_debt`, `operating_cash_flow`, `fcfe`, `roe`, `pe`, `pb`, `market_cap`, `dcf_intrinsic_price`, `industry`, currencies |
+| `<TICKER>_fundamental_processed.csv` | Quarterly statements and ratios              | `revenue`, `net_income`, `equity`, `total_debt`, `operating_cash_flow`, `fcfe`, `roe`, `pe`, `pb`, `market_cap`, `quote_price`, `dcf_intrinsic_price`, `industry`, currencies |
 | `benchmark_<US or VN>_processed.csv` | Market index, one file per market            | `date`, `ticker`, `close`, `daily_return` |
 | `macro_processed.csv`                | US and Vietnamese macro series, daily        | `fed_funds_rate`, `us_interest_rate`, `us_cpi`, `us_gdp_growth`, `oil_price`, `vn_interest_rate`, `vn_cpi`, `vn_fx_rate` |
 | `industry_<US or VN>_processed.csv`  | Averages of the main ticker's peers          | `industry_roe`, `industry_margin`, `industry_pe`, `industry_pb` |

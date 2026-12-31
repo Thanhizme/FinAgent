@@ -321,19 +321,27 @@ def free_cash_flow(frame: pd.DataFrame) -> pd.Series:
 
 
 def market_value(frame: pd.DataFrame, close: float) -> float:
-    """Market value from the source, or price times shares when the source missed a bonus issue.
+    """Market value from the source at ``close``, or price times shares when the source missed a bonus issue.
+
+    The source values a company at its price of the moment, which may be days away from ``close``. Files that do
+    not hold that price use the share count instead, when it gives nearly the same value.
 
     After Vinhomes doubled its shares in August 2026, Yahoo halved the price but kept the old share count.
     The count in the statements is only trusted when their earnings per share also explain the P/E of
     the source, which rules out other share classes and splits that the statements do not include yet.
     """
-    listed, shares, pe = (float(_numeric(frame, c).iloc[-1]) for c in ("market_cap", "shares_outstanding", "pe"))
+    listed, quoted, pe = (float(_numeric(frame, c).iloc[-1]) for c in ("market_cap", "quote_price", "pe"))
+    shares = float(_numeric(frame, "shares_outstanding").ffill().iloc[-1])
+    if quoted > 0:
+        listed *= close / quoted
     earnings = _numeric(frame, "eps").tail(QUARTERS_PER_YEAR).sum(min_count=QUARTERS_PER_YEAR)
     own = close * shares
     currencies = {frame[c].iloc[-1] for c in ("price_currency", "statement_currency") if c in frame}
     if len({c for c in currencies if pd.notna(c)}) > 1:
         return listed  # The earnings per share say nothing about a price in another currency.
     if own > 0 and pe > 0 and 1.1 < own / listed < 3 and abs(close / pe / earnings - 1) < 0.1:
+        return own
+    if not quoted > 0 and 0.9 < own / listed < 1.1:
         return own
     return listed
 

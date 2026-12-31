@@ -26,7 +26,7 @@ FUNDAMENTAL_EXPORT_COLUMNS = [
     "total_assets", "total_liabilities", "equity", "total_debt", "operating_cash_flow",
     "capital_expenditure", "interest_expense", "tax_rate", "receivables", "inventory", "payble",
     "current_assets", "current_liabilities", "COGS", "roe", "roa", "pe", "pb",
-    "shares_outstanding", "market_cap", "risk_free_rate", "market_risk_premium",
+    "shares_outstanding", "market_cap", "quote_price", "risk_free_rate", "market_risk_premium",
     "gross_profit_margin", "revenue_growth", "net_profit_margin", "receivable_turnover",
     "days_sales_outstanding", "inventory_turnover", "days_inventory_outstanding", "payable_turnover",
     "days_payable_outstanding", "cash_conversion_cycle", "current_ratio", "debt_to_equity",

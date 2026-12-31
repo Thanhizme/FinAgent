@@ -414,7 +414,7 @@ class DataCollector:
         "total_assets", "total_liabilities", "equity", "total_debt", "cash", "operating_cash_flow",
         "capital_expenditure", "interest_expense", "tax_rate", "receivables", "inventory", "payble",
         "current_assets", "current_liabilities", "COGS", "roe", "roa", "pe", "pb",
-        "shares_outstanding", "bvps", "dividend", "market_cap", "risk_free_rate", "market_risk_premium",
+        "shares_outstanding", "bvps", "dividend", "market_cap", "quote_price", "risk_free_rate", "market_risk_premium",
         "industry", "price_currency", "statement_currency",
     ]
     _SCHEMA_MACRO = [
@@ -1329,6 +1329,7 @@ class DataCollector:
             df["market_risk_premium"] = df["market_risk_premium"].fillna(0.055)
         
         for column, key in (
+            ("quote_price", "regularMarketPrice"),  # The price behind the market cap.
             ("industry", "industry"),
             ("price_currency", "currency"),
             ("statement_currency", "financialCurrency"),
