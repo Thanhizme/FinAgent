@@ -124,26 +124,64 @@ def share_link(name: str, tickers: list[str]) -> None:
 
 # Streamlit does not run the page again when Back changes only the query, and reports the old query when it
 # changes the page. This reports the real address instead, and keeps one history entry per action of the user.
+# Streamlit Cloud shows the app in a frame under /~/+/ of a page of the same site, which adds entries of its own and
+# can restore an old query. There the address and the history are those of that page, and the frame leads.
 _BROWSER_HISTORY = st.components.v2.component("browser_history", js="""
 export default function ({ setTriggerValue }) {
     const first = !window.faHistory;
     const state = (window.faHistory ??= { acted: false });
     state.report = (address) => setTriggerValue("address", address);
     if (!first) return;
-    const push = history.pushState.bind(history);
-    history.pushState = (data, title, url) => {
-        if (state.acted) push(data, title, url);
-        else history.replaceState(data, title, url);
-        state.acted = false;
-    };
     for (const kind of ["pointerdown", "keydown"])
         window.addEventListener(kind, () => { state.acted = true; }, true);
-    window.addEventListener("popstate", (event) => {
-        if (location.hash) return;
-        event.stopImmediatePropagation();
+    const back = (address) => {
         state.acted = false;
-        state.report({ path: location.pathname, search: location.search });
-    }, true);
+        state.report({ path: address.pathname, search: address.search });
+    };
+    let host = window;
+    try {
+        if (location.pathname.startsWith("/~/+") && parent.location.origin === location.origin) host = parent;
+    } catch { /* A page of another site: leave it alone. */ }
+
+    if (host === window) {
+        const push = history.pushState.bind(history);
+        history.pushState = (data, title, url) => {
+            if (state.acted) push(data, title, url);
+            else history.replaceState(data, title, url);
+            state.acted = false;
+        };
+        window.addEventListener("popstate", (event) => {
+            if (location.hash) return;
+            event.stopImmediatePropagation();
+            back(location);
+        }, true);
+        return;
+    }
+
+    // Kept on the page, because the frame may load again while the page stays.
+    if (!host.faHistory) {
+        host.faHistory = {
+            push: host.history.pushState.bind(host.history),
+            replace: host.history.replaceState.bind(host.history),
+        };
+        host.addEventListener("popstate", () => {
+            if (!host.location.hash) host.faHistory.back(host.location);
+        });
+    }
+    const page = host.faHistory;
+    const replace = history.replaceState.bind(history);
+    const address = () => location.pathname.replace("/~/+", "") + location.search + location.hash;
+    page.back = back;
+    host.history.pushState = host.history.replaceState = (data, title) => page.replace(data, title, address());
+    history.pushState = (data, title, url) => {
+        replace(data, title, url);
+        (state.acted ? page.push : page.replace)(host.history.state, "", address());
+        state.acted = false;
+    };
+    history.replaceState = (data, title, url) => {
+        replace(data, title, url);
+        page.replace(host.history.state, "", address());
+    };
 }
 """)
 
