@@ -177,12 +177,14 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 def drop_untraded_bars(prices: pd.DataFrame) -> pd.DataFrame:
-    """Remove flat zero-volume bars, which are not trading sessions.
+    """Remove bars without a price and flat zero-volume bars, which are not trading sessions.
 
     Yahoo repeats the last close on Vietnamese holidays and on sessions it has no
-    data for yet. Those bars break rolling beta, show a false 0% day and dilute
-    every per-day statistic.
+    data for yet, or gives the volume of a session before its prices. Those bars
+    break rolling beta, show a false 0% day and dilute every per-day statistic.
     """
+    if "close" in prices.columns:
+        prices = prices[pd.to_numeric(prices["close"], errors="coerce").notna()].reset_index(drop=True)
     if not {"open", "high", "low", "volume"}.issubset(prices.columns):
         return prices
     untraded = (
