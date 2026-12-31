@@ -492,12 +492,10 @@ def generate_checklist_report(processed_data: dict) -> None:
         "pe", "pb",
     ]
     _MACRO_COLS = [
-        "fed_funds_rate", "us_10y_yield", "us_cpi",
-        "gdp", "unemployment_rate",
-        "dxy", "gold_price", "oil_price",
-        "fx_rate", "domestic_interest_rate", "fdi_inflow",
+        "fed_funds_rate", "us_interest_rate", "us_cpi", "us_gdp_growth", "us_fx_rate", "oil_price",
+        "vn_interest_rate", "vn_cpi", "vn_gdp_growth", "vn_fx_rate",
     ]
-    _INDUSTRY_COLS = ["industry_roe", "industry_margin", "industry_pe", "industry_pb"]
+    _INDUSTRY_COLS = ["industry_pe", "industry_pb"]
     _NEWS_COLS     = ["sentiment", "sentiment_score", "event_type"]
 
     results = []
@@ -527,7 +525,11 @@ def generate_checklist_report(processed_data: dict) -> None:
 
     check_df("macro",    processed_data.get("macro"),    _MACRO_COLS,    min_rows=10)
     check_df("industry", processed_data.get("industry"), _INDUSTRY_COLS, min_rows=1)
-    check_df("news",     processed_data.get("news"),     _NEWS_COLS,     min_rows=1)
+    news = processed_data.get("news")
+    if news is None or news.empty:
+        results.append(("news", "dataframe", "WARN", "no headlines, which need NEWS_API_KEY"))
+    else:
+        check_df("news", news, _NEWS_COLS, min_rows=1)
 
     pass_n = sum(1 for _, _, s, _ in results if s == "PASS")
     warn_n = sum(1 for _, _, s, _ in results if s == "WARN")
@@ -547,7 +549,7 @@ def generate_checklist_report(processed_data: dict) -> None:
     if fail_n == 0 and warn_n == 0:
         logger.info("All checks PASSED.")
     else:
-        logger.info("Review WARN/FAIL rows above. WARNs = column present but all NaN.")
+        logger.info("Review WARN/FAIL rows above. WARN = optional or empty, FAIL = missing.")
     logger.info(separator)
 
 def run_quant_pipeline(tickers: list[str]) -> dict[str, dict]:
