@@ -381,8 +381,10 @@ def _raw_data(ticker: str, frame: pd.DataFrame) -> None:
     for label, table, suffix in (("Prices and indicators", frame, "prices"),
                                  ("Quarterly fundamentals", statements, "fundamentals")):
         if table is not None:
-            # The pipeline's one-rate estimate would contradict the DCF model tab.
-            table = table.drop(columns=[c for c in table if c.startswith("dcf_")])
+            # The pipeline's one-rate estimate would contradict the DCF model tab. Its averages repeat today's
+            # multiple, and its industry figures are those of a single peer.
+            table = table.drop(columns=[c for c in table if c.startswith("dcf_") or c.endswith("y_avg")
+                                        or c in ("pe_industry", "pb_industry")])
         # The button sits next to the heading: on the right, the table's own toolbar would cover it.
         heading = st.container(horizontal=True, vertical_alignment="center")
         heading.markdown(f"**{label}**", width="content")

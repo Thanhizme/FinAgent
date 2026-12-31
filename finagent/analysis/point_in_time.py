@@ -24,7 +24,7 @@ MACRO_LAG = {
                      "vn_cpi", "vn_unemployment"), 547),
 }
 # Multiples that the source gives for today only, and figures derived from them.
-TODAY_ONLY = ("market_cap", "pe", "pb", "pe_1y_avg", "pe_5y_avg", "pb_1y_avg", "pb_5y_avg", "pe_industry",
+TODAY_ONLY = ("market_cap", "quote_price", "pe", "pb", "pe_1y_avg", "pe_5y_avg", "pb_1y_avg", "pb_5y_avg", "pe_industry",
               "pb_industry", "dcf_intrinsic_price", "dcf_upside", "dcf_is_valid", "dividend")
 # A larger change in the share count means a split, which past prices already reflect.
 SPLIT = 1.5

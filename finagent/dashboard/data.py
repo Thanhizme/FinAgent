@@ -188,9 +188,12 @@ def fundamentals(ticker: str) -> pd.DataFrame | None:
         return None
     traded = prices(ticker)
     if day is None:
+        frame = frame.sort_values("date").reset_index(drop=True)
         if traded is not None and "market_cap" in frame:
-            value = analytics.market_value(frame, analytics.close_series(traded).iloc[-1])
-            frame = frame.assign(market_cap=value)
+            frame["market_cap"] = analytics.market_value(frame, analytics.close_series(traded).iloc[-1])
+        # The source gives these for today only, and the files repeat them on every quarter.
+        today = [c for c in point_in_time.TODAY_ONLY if c in frame]
+        frame[today] = frame[today].where(pd.Series(frame.index == frame.index[-1]), axis=0)
         return frame
     if traded is None:
         return None
