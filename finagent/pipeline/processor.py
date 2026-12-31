@@ -10,6 +10,7 @@ from ta.trend import MACD, ADXIndicator, CCIIndicator
 from ta.volatility import AverageTrueRange
 
 from finagent import paths
+from finagent.analysis import analytics
 
 logger = logging.getLogger(__name__)
 
@@ -133,12 +134,7 @@ class DataProcessor:
                 logger.info("[%s] No valid returns available for outlier detection", self.ticker)
                 return self
 
-            q1 = valid_changes.quantile(0.25)
-            q3 = valid_changes.quantile(0.75)
-            iqr = q3 - q1
-            lower_bound = q1 - threshold * iqr
-            upper_bound = q3 + threshold * iqr
-            self.df['is_outlier'] = ((change_series < lower_bound) | (change_series > upper_bound)).fillna(False)
+            self.df['is_outlier'] = analytics.unusual_moves(change_series, threshold)
             outlier_count = int(self.df['is_outlier'].sum())
             logger.info(
                 "[%s] Found %d outliers using %s on daily returns",

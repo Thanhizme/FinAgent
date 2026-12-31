@@ -178,7 +178,14 @@ def version(ticker: str) -> tuple:
 def prices(ticker: str) -> pd.DataFrame | None:
     """Daily prices, without those too short to measure a change."""
     frame = _known(_load(ticker))
-    return None if as_of() and frame is not None and len(frame) < 3 else frame
+    if as_of() is None or frame is None:
+        return frame
+    if len(frame) < 3:
+        return None
+    if {"is_outlier", "daily_return"}.issubset(frame.columns):
+        # The file judges each day by the whole history, including what came later.
+        frame = frame.assign(is_outlier=analytics.unusual_moves(frame["daily_return"]))
+    return frame
 
 
 def fundamentals(ticker: str) -> pd.DataFrame | None:

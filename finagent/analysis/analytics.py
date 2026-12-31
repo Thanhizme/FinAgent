@@ -308,6 +308,13 @@ def add_indicators(bars: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def unusual_moves(returns: pd.Series, threshold: float = 3.0) -> pd.Series:
+    """Days whose return lies far outside the middle half of ``returns``."""
+    low, high = returns.quantile(0.25), returns.quantile(0.75)
+    room = threshold * (high - low)
+    return (returns < low - room) | (returns > high + room)
+
+
 # --- Fundamentals ----------------------------------------------------------------
 
 def _numeric(frame: pd.DataFrame, column: str) -> pd.Series:
