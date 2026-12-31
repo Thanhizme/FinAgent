@@ -26,8 +26,8 @@ it with the button on the page. Or go straight to:
 
 | Page | What it shows |
 | --- | --- |
-| **Overview** | Every loaded stock with returns, trend and risk, or with fundamentals. Filter by sector and by limits on ten metrics |
-| **Stock** | Candles with overlays and indicators, drawdown, return distribution, quarterly results, valuation and an interactive DCF |
+| **Overview** | The market at a glance: index, movers and a heatmap by sector, then every loaded stock with returns, trend and risk, or with fundamentals. Filter by sector, watchlist and limits on ten metrics |
+| **Stock** | Candles with overlays and indicators, drawdown, return distribution, quarterly results, valuation, headlines and an interactive DCF. Star it to add it to your watchlist |
 | **Compare** | 2 to 8 stocks from one market: performance, 20 risk metrics, fundamentals, valuation, correlation and efficient frontier |
 | **Macro & News** | US and Vietnamese indicators, sensitivity of a stock to macro moves, headline sentiment and topics |
 | **AI Analysis** | A Gemini briefing for one stock or a pair, written from the figures on the other pages |
@@ -47,8 +47,9 @@ It runs on your own computer: `python -m finagent.quant run`. See the [guide](do
   trailing figures need four consecutive quarters. When a quarter is missing, the page shows N/A
   instead of a wrong number. Statements in another currency than the share price are not mixed with it.
 - **No look-ahead.** On a past day, a statement counts as public 60 days after its quarter ends and an
-  economic figure after its usual release delay. P/E, P/B and market value use that day's price. The command
-  line has the same option, which cuts the data before the signals and backtests run.
+  economic figure after its usual release delay. P/E, P/B and market value combine that day's price with the
+  statements on file. The command line has the same option, which cuts the data before the signals and
+  backtests run.
 - **A fair benchmark.** Stock prices include dividends, so US stocks are measured against the S&P 500
   total return index. The VN-Index has no such version here, and the pages say so.
 - **A DCF you can question.** Every page uses one estimate: free cash flow growing 5% a year for five
